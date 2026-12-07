@@ -1,0 +1,73 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # releases.json pins each release to a commit of the dictionary release; the newest gives the engine.
+      - id: releases
+        run: |
+          echo "dictionary=$(jq -r '.dictionary' releases.json)" >> "$GITHUB_OUTPUT"
+          echo "newest=$(jq -r '.releases[-1].commit' releases.json)" >> "$GITHUB_OUTPUT"
+
+      # The whole history: every listed release is read from its own commit.
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ steps.releases.outputs.dictionary }}
+          ref: ${{ steps.releases.outputs.newest }}
+          fetch-depth: 0
+          path: data/lt-dictionary
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run releases
+
+      # Gives the published address, which the canonical link and the sitemap need.
+      - id: pages
+        uses: actions/configure-pages@v6
+
+      - run: npm run build
+        env:
+          WEBSITE_BASE_URL: ${{ steps.pages.outputs.base_url }}
+
+      - run: npm run check:static
+
+      - run: npx playwright install --with-deps chromium
+
+      - run: npm run check:browser
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
