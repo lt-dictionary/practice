@@ -116,6 +116,17 @@ test.describe('the deck list', () => {
 		expect(after.decks[1]).toEqual(before.decks[1]);
 	});
 
+	test('removing a card keeps the card list open and moves the focus to the card that took its place', async ({ page }) => {
+		await openWith(page, state('a1', [deck('a1', 'Gatvė ir kt.', '2026-12-01', [GEN_PL, ACC_PL, ABATIJA])]));
+		await page.locator('summary').click();
+		await page.getByRole('button', { name: 'Pašalinti: gãtvių (Linksniavimas: Kilmininkas, Daugiskaita)' }).click();
+		await expect(page.locator('details')).toHaveAttribute('open', '');
+		await expect(page.locator('summary')).toHaveText('Kortelės (2)');
+		await expect(page.getByRole('button', { name: 'Pašalinti: gatvès (Linksniavimas: Galininkas, Daugiskaita)' })).toBeFocused();
+		await page.getByRole('button', { name: 'Pašalinti: abatijà, abãtija (Linksniavimas: Vardininkas, Vienaskaita)' }).click();
+		await expect(page.getByRole('button', { name: 'Pašalinti: gatvès (Linksniavimas: Galininkas, Daugiskaita)' })).toBeFocused();
+	});
+
 	test('deleting the current deck makes the latest updated deck current', async ({ page }) => {
 		await openWith(page, state('a1', [deck('a1', 'A', '2026-12-07', []), deck('b2', 'B', '2026-12-01', []), deck('c3', 'C', '2026-12-05', [])]));
 		await deckItem(page, 'A').getByRole('button', { name: 'Ištrinti' }).click();

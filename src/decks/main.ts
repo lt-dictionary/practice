@@ -84,6 +84,8 @@ const cardText = (card: Card) => [element('span', { lang: 'lt', class: 'base' },
 
 let editing: { deck: string; kind: 'rename' | 'delete' } | null = null;
 let confirmingNew = false;
+/** Decks whose card list the learner has opened: a redraw keeps them open. */
+const openCards = new Set<string>();
 
 function showList(focus?: string): void {
 	const state = load();
@@ -138,7 +140,10 @@ function deckNode(deck: Deck, current: boolean): HTMLElement {
 	if (editing && editing.deck === deck.id) node.appendChild(editing.kind === 'rename' ? renameForm(deck) : deleteConfirm(deck));
 	if (deck.cards.length) {
 		const list = element('ul', { class: 'cards' });
-		for (const card of deck.cards)
+		const removeId = (index: number) => `remove-${deck.id}-${index}`;
+		deck.cards.forEach((card, index) => {
+			// The focus goes to the card that takes the removed one's place, or to the one before it.
+			const focusAfter = index + 1 < deck.cards.length ? removeId(index) : index > 0 ? removeId(index - 1) : headingId;
 			list.appendChild(
 				element(
 					'li',
@@ -147,13 +152,18 @@ function deckNode(deck: Deck, current: boolean): HTMLElement {
 					' ',
 					markNode(card),
 					' ',
-					button(L.remove, () => change((state) => removeCard(state, deck.id, card.key, today())) && showList(headingId), {
+					button(L.remove, () => change((state) => removeCard(state, deck.id, card.key, today())) && showList(focusAfter), {
+						id: removeId(index),
 						class: 'remove',
 						'aria-label': `${L.remove}: ${card.forms.join(', ')} (${card.label})`
 					})
 				)
 			);
-		node.appendChild(element('details', {}, element('summary', {}, `${L.cardsHeading} (${deck.cards.length})`), list));
+		});
+		const details = element('details', {}, element('summary', {}, `${L.cardsHeading} (${deck.cards.length})`), list);
+		details.open = openCards.has(deck.id);
+		details.addEventListener('toggle', () => (details.open ? openCards.add(deck.id) : openCards.delete(deck.id)));
+		node.appendChild(details);
 	}
 	return node;
 }
