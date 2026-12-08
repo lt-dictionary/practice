@@ -1,5 +1,5 @@
 import { absolute, escape, page } from './html';
-import { LABELS } from './labels';
+import { DECK_LABELS, LABELS } from './labels';
 import { indexOf, type Release } from './releases';
 
 /** Where the dictionary website and the portal are published, relative to the practice app. */
@@ -11,7 +11,11 @@ export const FORM_TYPES = ['fill-verb', 'fill-group'] as const;
 export const COUNTS = [5, 10, 20];
 export const DEFAULT_COUNT = 10;
 
-export type PracticeOptions = { css: string; script: string; releases: Release[]; links: Record<string, string>; baseUrl?: string };
+/** The deck list page and its script; the dictionary website's entry pages link to the page. */
+export const DECKS_PAGE = 'decks.html';
+export const DECKS_SCRIPT = 'decks.js';
+
+export type PracticeOptions = { css: string; script: string; deckScript: string; releases: Release[]; links: Record<string, string>; baseUrl?: string };
 
 const json = (value: unknown) => `${JSON.stringify(value, null, '\t')}\n`;
 
@@ -53,7 +57,24 @@ ${counts}
 <button type="submit">${escape(LABELS.start)}</button>
 </form>
 <section id="pratybos" class="session" hidden></section>
-<p class="links"><a href="${PORTAL_PATH}">${escape(LABELS.home)}</a> · <a href="${DICTIONARY_PATH}">${escape(LABELS.dictionary)}</a></p>`
+<p class="links"><a href="${DECKS_PAGE}">${escape(DECK_LABELS.title)}</a> · <a href="${PORTAL_PATH}">${escape(LABELS.home)}</a> · <a href="${DICTIONARY_PATH}">${escape(LABELS.dictionary)}</a></p>`
+	});
+}
+
+/** The decks live in the reader's browser, so the page is built empty: the script fills it, and without scripts it says that decks need them. */
+function decksPage(baseUrl?: string): string {
+	return page({
+		path: DECKS_PAGE,
+		title: `${DECK_LABELS.title} – lt-dictionary`,
+		description: DECK_LABELS.description,
+		baseUrl,
+		head: `<script type="module" src="${DECKS_SCRIPT}"></script>\n`,
+		main: `<h1 id="content" tabindex="-1">${DECK_LABELS.title}</h1>
+<p>${escape(DECK_LABELS.intro)}</p>
+<p id="no-script">${escape(DECK_LABELS.noScript)}</p>
+<p id="message" class="message" role="status" aria-live="polite"></p>
+<section id="decks" class="decks" hidden></section>
+<p class="links"><a href="./">${escape(DECK_LABELS.sentences)}</a> · <a href="${PORTAL_PATH}">${escape(DECK_LABELS.home)}</a> · <a href="${DICTIONARY_PATH}">${escape(DECK_LABELS.dictionary)}</a></p>`
 	});
 }
 
@@ -62,12 +83,14 @@ function sitemap(baseUrl: string): string {
 }
 
 /** Every file of the practice app, path to content. */
-export function planPractice({ css, script, releases, links, baseUrl }: PracticeOptions): Map<string, string> {
+export function planPractice({ css, script, deckScript, releases, links, baseUrl }: PracticeOptions): Map<string, string> {
 	const newest = releases[releases.length - 1];
 	const files = new Map<string, string>();
 	files.set('index.html', indexPage(newest, baseUrl));
 	files.set('site.css', css);
 	files.set('pratybos.js', script);
+	files.set(DECKS_PAGE, decksPage(baseUrl));
+	files.set(DECKS_SCRIPT, deckScript);
 	for (const release of releases) {
 		files.set(`data/${release.name}/index.json`, json(indexOf(release)));
 		for (const verb of release.verbs) files.set(`data/${release.name}/verb/${verb.slug}.json`, verb.text);

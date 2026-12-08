@@ -1,0 +1,380 @@
+import { readFileSync } from 'node:fs';
+
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const KEY = 'practice-decks';
+const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+const CASES: [string, string][] = [
+	['nominative', 'Vardininkas'],
+	['genitive', 'Kilmininkas'],
+	['dative', 'Naudininkas'],
+	['accusative', 'Galininkas'],
+	['instrumental', 'Įnagininkas'],
+	['locative', 'Vietininkas'],
+	['vocative', 'Šauksmininkas']
+];
+const FORMS: Record<string, string[]> = {
+	singular: ['gãtvė', 'gãtvės', 'gãtvei', 'gãtvę', 'gatvè', 'gãtvėje', 'gãtve'],
+	plural: ['gãtvės', 'gãtvių', 'gãtvėms', 'gatvès', 'gãtvėmis', 'gãtvėse', 'gãtvės']
+};
+
+type StoredCard = { key: string; entry: string; cell: string; baseForm: string; label: string; forms: string[]; addedAt: string; results: boolean[] };
+type StoredDeck = { id: string; name: string; updatedAt: string; cards: StoredCard[] };
+type Stored = { version: number; current: string | null; decks: StoredDeck[] };
+
+const gatve = (number: 'singular' | 'plural', i: number, results: boolean[] = []): StoredCard => ({
+	key: `noun/gatve#declension.${number}.${CASES[i][0]}`,
+	entry: 'noun/gatve',
+	cell: `declension.${number}.${CASES[i][0]}`,
+	baseForm: 'gãtvė',
+	label: `Linksniavimas: ${CASES[i][1]}, ${number === 'singular' ? 'Vienaskaita' : 'Daugiskaita'}`,
+	forms: [FORMS[number][i]],
+	addedAt: '2026-12-01',
+	results
+});
+const ALL_GATVE = CASES.flatMap((_, i) => [gatve('singular', i), gatve('plural', i)]);
+const GEN_PL = gatve('plural', 1);
+const ACC_PL = gatve('plural', 3);
+const ABATIJA: StoredCard = {
+	key: 'noun/abatija#declension.singular.nominative',
+	entry: 'noun/abatija',
+	cell: 'declension.singular.nominative',
+	baseForm: 'abatijà',
+	label: 'Linksniavimas: Vardininkas, Vienaskaita',
+	forms: ['abatijà', 'abãtija'],
+	addedAt: '2026-12-01',
+	results: []
+};
+
+const deck = (id: string, name: string, updatedAt: string, cards: StoredCard[]): StoredDeck => ({ id, name, updatedAt, cards });
+const state = (current: string, decks: StoredDeck[]): Stored => ({ version: 1, current, decks });
+const GATVE_DECK = state('g1', [deck('g1', 'Gatvė ir kt.', '2026-12-01', ALL_GATVE)]);
+
+async function openWith(page: Page, stored: unknown, hash = ''): Promise<void> {
+	await page.goto('decks.html');
+	await page.evaluate(([key, value]) => {
+		localStorage.clear();
+		if (value !== null) localStorage.setItem(key, value);
+	}, [KEY, stored === null ? null : JSON.stringify(stored)] as const);
+	await page.goto(`decks.html${hash}`);
+	await page.reload();
+}
+
+const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null'), KEY) as Promise<Stored>;
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const deckItem = (page: Page, name: string) => page.locator('article.deck-item').filter({ has: page.getByRole('heading', { name: new RegExp(`^${escapeRegExp(name)}( Dabartinė)?$`) }) });
+
+/** Starts a session over the deck `g1` with the given cards left in, mode and order. */
+async function start(page: Page, options: { leaveOut?: RegExp[]; mode?: string; order?: string } = {}): Promise<void> {
+	for (const label of options.leaveOut ?? []) await page.getByRole('checkbox', { name: label }).uncheck();
+	if (options.mode) await page.getByRole('radio', { name: options.mode }).check();
+	if (options.order) await page.getByRole('radio', { name: options.order }).check();
+	await page.getByRole('button', { name: /^Pradėti/ }).click();
+}
+
+const prompt = (page: Page) => page.locator('p.exercise').innerText();
+const formOf = (text: string) => ALL_GATVE.concat(ABATIJA).filter((card) => text === `${card.baseForm} — ${card.label}`)[0];
+
+async function write(page: Page, given: string): Promise<void> {
+	await page.getByRole('textbox', { name: 'Įrašykite formą' }).fill(given);
+	await page.getByRole('button', { name: 'Tikrinti' }).click();
+}
+
+const plain = (text: string) => text.normalize('NFD').replace(/[̀́̃]/g, '').normalize('NFC');
+
+/** Answers every card of a write session right, except `wrongOnce` the first time it comes. */
+async function finishWrite(page: Page, wrongOnce: string[] = []): Promise<void> {
+	const missed = new Set<string>();
+	while (await page.locator('p.exercise').count()) {
+		const card = formOf(await prompt(page));
+		const wrong = wrongOnce.includes(card.key) && !missed.has(card.key);
+		if (wrong) missed.add(card.key);
+		await write(page, wrong ? 'x' : plain(card.forms[0]));
+		await page.locator('button.next').click();
+	}
+}
+
+test.describe('the deck list', () => {
+	test('lists each deck with its cards, the current one marked', async ({ page }) => {
+		await openWith(page, state('b2', [deck('a1', 'Gatvė ir kt.', '2026-12-01', [GEN_PL, ACC_PL]), deck('b2', 'Veiksmažodžiai', '2026-12-05', [])]));
+		await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Veiksmažodžiai Dabartinė', 'Gatvė ir kt.']);
+		await expect(deckItem(page, 'Gatvė ir kt.').locator('.meta')).toHaveText('2 kortelės · atnaujinta 2026-12-01');
+		await deckItem(page, 'Gatvė ir kt.').locator('summary').click();
+		await expect(deckItem(page, 'Gatvė ir kt.').locator('.cards li').first()).toContainText('gãtvė — Linksniavimas: Kilmininkas, Daugiskaita: gãtvių');
+	});
+
+	test('removing a card from a deck that is not current keeps the others in order and the other decks unchanged', async ({ page }) => {
+		const before = state('b2', [deck('a1', 'Gatvė ir kt.', '2026-12-01', [GEN_PL, ACC_PL, ABATIJA]), deck('b2', 'Kita', '2026-12-05', [GEN_PL])]);
+		await openWith(page, before);
+		const item = deckItem(page, 'Gatvė ir kt.');
+		await item.locator('summary').click();
+		await item.getByRole('button', { name: 'Pašalinti: gãtvių (Linksniavimas: Kilmininkas, Daugiskaita)' }).click();
+		const after = await stored(page);
+		expect(after.decks[0].cards.map((c) => c.key)).toEqual([ACC_PL.key, ABATIJA.key]);
+		expect(after.decks[1]).toEqual(before.decks[1]);
+	});
+
+	test('deleting the current deck makes the latest updated deck current', async ({ page }) => {
+		await openWith(page, state('a1', [deck('a1', 'A', '2026-12-07', []), deck('b2', 'B', '2026-12-01', []), deck('c3', 'C', '2026-12-05', [])]));
+		await deckItem(page, 'A').getByRole('button', { name: 'Ištrinti' }).click();
+		await expect(page.getByText('Ištrinti kaladę „A“ su visomis kortelėmis?')).toBeVisible();
+		await page.locator('#delete-a1').click();
+		const after = await stored(page);
+		expect(after.decks.map((d) => d.id)).toEqual(['b2', 'c3']);
+		expect(after.current).toBe('c3');
+	});
+
+	test('an eleventh deck names the deck it deletes, the one with the earliest updatedAt', async ({ page }) => {
+		const decks = Array.from({ length: 10 }, (_, i) => deck(`d${i}`, `Kaladė ${i}`, `2026-12-${String(i + 10).padStart(2, '0')}`, []));
+		decks[3] = deck('d3', 'Gatvė ir kt.', '2026-11-20', []);
+		await openWith(page, state('d0', decks));
+		await page.getByRole('button', { name: 'Nauja kaladė' }).click();
+		await expect(page.getByText('Kaladžių gali būti ne daugiau kaip 10: nauja kaladė ištrins kaladę „Gatvė ir kt.“.')).toBeVisible();
+		await page.getByRole('button', { name: 'Sukurti' }).click();
+		const after = await stored(page);
+		expect(after.decks).toHaveLength(10);
+		expect(after.decks.map((d) => d.name)).not.toContain('Gatvė ir kt.');
+		expect(after.current).toBe(after.decks[9].id);
+	});
+
+	test('a deck is renamed, and another made current', async ({ page }) => {
+		await openWith(page, state('a1', [deck('a1', 'A', '2026-12-07', []), deck('b2', 'B', '2026-12-01', [])]));
+		await deckItem(page, 'B').getByRole('button', { name: 'Pervadinti' }).click();
+		await page.getByRole('textbox', { name: 'Naujas pavadinimas' }).fill('Veiksmažodžiai');
+		await page.getByRole('button', { name: 'Išsaugoti' }).click();
+		await deckItem(page, 'Veiksmažodžiai').getByRole('button', { name: 'Padaryti dabartine' }).click();
+		const after = await stored(page);
+		expect(after.decks[1].name).toBe('Veiksmažodžiai');
+		expect(after.current).toBe('b2');
+	});
+
+	test('mastered and difficult cards are marked in words', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [gatve('plural', 1, [true, true, true]), gatve('plural', 3, [false, true, false]), gatve('singular', 2, [true, true])])]));
+		await page.locator('summary').click();
+		const items = page.locator('.cards li');
+		await expect(items.nth(0).locator('.mark')).toHaveText('Išmokta');
+		await expect(items.nth(1).locator('.mark')).toHaveText('Sunki');
+		await expect(items.nth(2).locator('.mark')).toHaveCount(0);
+	});
+
+	test('decks of a later version are left alone and said to be newer', async ({ page }) => {
+		await openWith(page, { version: 2, decks: [] });
+		await expect(page.locator('#message')).toHaveText('Kaladės išsaugotos naujesne pratybų versija. Atnaujinkite puslapį.');
+		await expect(page.locator('#decks')).toBeHidden();
+		expect(await stored(page)).toEqual({ version: 2, decks: [] });
+	});
+
+	test('exporting a deck saves Gatve-ir-kt.txt with a line per card', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'Gatvė ir kt.', '2026-12-01', [GEN_PL, ACC_PL])]));
+		const download = page.waitForEvent('download');
+		await page.getByRole('button', { name: 'Eksportuoti į Anki' }).click();
+		const file = await download;
+		expect(file.suggestedFilename()).toBe('Gatve-ir-kt.txt');
+		const text = readFileSync((await file.path())!, 'utf8');
+		expect(text.split('\n')).toEqual([
+			'#separator:tab',
+			'#html:false',
+			'#deck:Lietuvių formos::Gatvė ir kt.',
+			'#tags column:3',
+			'gãtvė — Linksniavimas: Kilmininkas, Daugiskaita\tgãtvių\tnoun/gatve::declension.plural.genitive',
+			'gãtvė — Linksniavimas: Galininkas, Daugiskaita\tgatvès\tnoun/gatve::declension.plural.accusative',
+			''
+		]);
+	});
+});
+
+test.describe('setting up a session', () => {
+	test('all 14 cards are in, Rašymas and Sumaišyti chosen', async ({ page }) => {
+		await openWith(page, GATVE_DECK, '#g1');
+		await expect(page.getByRole('checkbox')).toHaveCount(14);
+		for (const box of await page.getByRole('checkbox').all()) await expect(box).toBeChecked();
+		await expect(page.getByRole('radio', { name: 'Rašymas' })).toBeChecked();
+		await expect(page.getByRole('radio', { name: 'Sumaišyti' })).toBeChecked();
+	});
+
+	test('a card left out is not shown, and the deck keeps it', async ({ page }) => {
+		await openWith(page, GATVE_DECK, '#g1');
+		await start(page, { leaveOut: [/gãtvių/] });
+		await expect(page.locator('.decks h2')).toHaveText('Liko atsakyti: 13 iš 13');
+		expect((await stored(page)).decks[0].cards).toHaveLength(14);
+	});
+
+	test('no card left in says so and starts nothing', async ({ page }) => {
+		await openWith(page, GATVE_DECK, '#g1');
+		for (const box of await page.getByRole('checkbox').all()) await box.uncheck();
+		await start(page);
+		await expect(page.getByRole('alert')).toHaveText('Pasirinkite bent vieną kortelę.');
+	});
+
+	test('Kaip kaladėje shows the cards in the deck’s order', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [gatve('singular', 0), gatve('singular', 1), gatve('singular', 2)])]), '#g1');
+		await start(page, { order: 'Kaip kaladėje', mode: 'Kortelės' });
+		const seen: string[] = [];
+		for (let i = 0; i < 3; i++) {
+			seen.push(await prompt(page));
+			await page.getByRole('button', { name: 'Rodyti atsakymą' }).click();
+			await page.getByRole('button', { name: 'Gerai' }).click();
+		}
+		expect(seen.map((text) => formOf(text).forms[0])).toEqual(['gãtvė', 'gãtvės', 'gãtvei']);
+	});
+});
+
+test.describe('a session', () => {
+	test('in Rašymas, a form typed without stress marks is right, and a wrong letter is wrong with the right form shown', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
+		await start(page);
+		await expect(page.locator('p.exercise')).toHaveText('gãtvė — Linksniavimas: Kilmininkas, Daugiskaita');
+		await write(page, 'gatviu');
+		await expect(page.locator('.result')).toHaveText('Neteisingai. Teisingas atsakymas: gãtvių');
+		await page.locator('button.next').click();
+		await write(page, 'gatvių');
+		await expect(page.locator('.result')).toHaveText('Teisingai!');
+	});
+
+	test('the second stressed form of a cell is right too', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'A', '2026-12-01', [ABATIJA])]), '#g1');
+		await start(page);
+		await write(page, 'abatija');
+		await expect(page.locator('.result')).toHaveText('Teisingai!');
+	});
+
+	test('in Kortelės, Dar kartą counts the card as wrong and brings it back', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
+		await start(page, { mode: 'Kortelės' });
+		await page.getByRole('button', { name: 'Rodyti atsakymą' }).click();
+		await expect(page.locator('.result')).toHaveText('gãtvių');
+		await expect(page.getByRole('button', { name: 'Gerai' })).toBeFocused();
+		await page.getByRole('button', { name: 'Dar kartą' }).click();
+		await expect(page.locator('.decks h2')).toHaveText('Liko atsakyti: 1 iš 1');
+		await page.getByRole('button', { name: 'Rodyti atsakymą' }).click();
+		await page.getByRole('button', { name: 'Gerai' }).click();
+		await expect(page.locator('.score')).toHaveText('Iš pirmo karto: 0 iš 1');
+	});
+
+	test('by keyboard: Enter checks, the result is announced and focus moves to the next button', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
+		await start(page);
+		await page.keyboard.type('gatvių');
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('status').filter({ hasText: 'Teisingai!' })).toBeVisible();
+		await expect(page.locator('button.next')).toBeFocused();
+	});
+
+	test('after one error in 5 cards the summary shows 4 of 5 and records the results in the deck', async ({ page }) => {
+		const five = [gatve('singular', 0), gatve('singular', 1), gatve('singular', 2), gatve('singular', 3), gatve('singular', 4)];
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', five)]), '#g1');
+		await start(page);
+		await finishWrite(page, [five[1].key]);
+		await expect(page.locator('.score')).toHaveText('Iš pirmo karto: 4 iš 5');
+		await expect(page.locator('.summary li').filter({ hasText: five[1].label })).toContainText('Bandymų: 2');
+		const after = (await stored(page)).decks[0];
+		expect(after.cards.map((c) => c.results)).toEqual([[true], [false], [true], [true], [true]]);
+		expect(after.updatedAt).toBe(await page.evaluate(() => new Date().toISOString().slice(0, 10)));
+	});
+
+	test('the summary exports only the cards not right first time', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'Gatvė ir kt.', '2026-12-01', [GEN_PL, ACC_PL])]), '#g1');
+		await start(page);
+		await finishWrite(page, [ACC_PL.key]);
+		const download = page.waitForEvent('download');
+		await page.getByRole('button', { name: 'Eksportuoti klaidas į Anki' }).click();
+		const lines = readFileSync((await (await download).path())!, 'utf8').split('\n').filter((line) => line && !line.startsWith('#'));
+		expect(lines).toEqual(['gãtvė — Linksniavimas: Galininkas, Daugiskaita\tgatvès\tnoun/gatve::declension.plural.accusative']);
+	});
+
+	test('an unfinished session is offered again after reopening and resumes at its 7th card', async ({ page }) => {
+		await openWith(page, GATVE_DECK, '#g1');
+		await start(page);
+		for (let i = 0; i < 6; i++) {
+			await write(page, plain(formOf(await prompt(page)).forms[0]));
+			await page.locator('button.next').click();
+		}
+		await page.reload();
+		await page.getByRole('button', { name: 'Tęsti' }).click();
+		await expect(page.locator('.decks h2')).toHaveText('Liko atsakyti: 8 iš 14');
+	});
+
+	test('a card removed meanwhile ends the unfinished session', async ({ page }) => {
+		await openWith(page, GATVE_DECK, '#g1');
+		await start(page);
+		await write(page, plain(formOf(await prompt(page)).forms[0]));
+		await page.locator('button.next').click();
+		await page.goto('decks.html');
+		await page.locator('summary').click();
+		await page.locator('.cards .remove').first().click();
+		await page.goto('decks.html#g1');
+		await expect(page.getByRole('button', { name: 'Tęsti' })).toHaveCount(0);
+		await expect(page.getByRole('button', { name: 'Pradėti' })).toBeVisible();
+	});
+
+	test('a session fetches nothing after the page has loaded', async ({ page }) => {
+		await openWith(page, GATVE_DECK, '#g1');
+		const requests: string[] = [];
+		page.on('request', (request) => requests.push(request.url()));
+		await start(page);
+		await finishWrite(page);
+		await expect(page.locator('.score')).toBeVisible();
+		expect(requests).toEqual([]);
+	});
+});
+
+test('without scripts the deck list says that decks need JavaScript', async ({ browser }) => {
+	const context = await browser.newContext({ javaScriptEnabled: false });
+	const page = await context.newPage();
+	await page.goto('decks.html');
+	await expect(page.getByText('Kaladėms reikia JavaScript.')).toBeVisible();
+	await expect(page.locator('#decks')).toBeHidden();
+	await context.close();
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+	test.describe(`in the ${scheme} scheme, axe finds no WCAG 2.2 AA violation`, () => {
+		test.beforeEach(async ({ page }) => page.emulateMedia({ colorScheme: scheme }));
+		const violations = async (page: Page) => (await new AxeBuilder({ page }).withTags(WCAG_22_AA).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+
+		test('on the deck list with marks and an open card list', async ({ page }) => {
+			await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [gatve('plural', 1, [true, true, true]), gatve('plural', 3, [false, false, true])]), deck('b2', 'B', '2026-11-01', [])]));
+			await page.locator('summary').first().click();
+			expect(await violations(page)).toEqual([]);
+		});
+
+		test('on the setup', async ({ page }) => {
+			await openWith(page, GATVE_DECK, '#g1');
+			expect(await violations(page)).toEqual([]);
+		});
+
+		test('on a checked card and on the summary', async ({ page }) => {
+			await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
+			await start(page);
+			await write(page, 'x');
+			expect(await violations(page)).toEqual([]);
+			await page.locator('button.next').click();
+			await write(page, 'gatvių');
+			await page.locator('button.next').click();
+			await expect(page.locator('.score')).toBeVisible();
+			expect(await violations(page)).toEqual([]);
+		});
+
+		test('on a revealed flashcard', async ({ page }) => {
+			await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
+			await start(page, { mode: 'Kortelės' });
+			await page.getByRole('button', { name: 'Rodyti atsakymą' }).click();
+			expect(await violations(page)).toEqual([]);
+		});
+	});
+}
+
+test('where the browser blocks local storage, the deck list says decks cannot be kept here', async ({ page }) => {
+	await page.addInitScript(() =>
+		Object.defineProperty(window, 'localStorage', {
+			get() {
+				throw new DOMException('blocked', 'SecurityError');
+			}
+		})
+	);
+	await page.goto('decks.html');
+	await expect(page.locator('#message')).toHaveText('Šioje naršyklėje kaladžių išsaugoti negalima.');
+	await expect(page.locator('#decks')).toBeHidden();
+});

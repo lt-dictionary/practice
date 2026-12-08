@@ -9,7 +9,7 @@ module.exports = {
 		collect: {
 			startServerCommand: `node checks/server.mjs dist ${PORT}`,
 			startServerReadyPattern: 'Serving',
-			url: [`http://localhost:${PORT}/practice/`, `http://localhost:${PORT}/practice/#v1.1.3-7-10.xhul4y`],
+			url: [`http://localhost:${PORT}/practice/`, `http://localhost:${PORT}/practice/#v1.1.3-7-10.xhul4y`, `http://localhost:${PORT}/practice/decks.html`],
 			numberOfRuns: 1,
 			settings: {
 				formFactor: 'mobile',
