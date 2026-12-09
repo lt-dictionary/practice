@@ -214,6 +214,19 @@ test.describe('the deck list', () => {
 });
 
 test.describe('setting up a session', () => {
+	test('decks.html#<id> opens the setup of that deck with all its cards in', async ({ page }) => {
+		await openWith(page, GATVE_DECK, '#g1');
+		await expect(page.getByRole('heading', { level: 2 })).toHaveText('Gatvė ir kt.');
+		await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(14);
+	});
+
+	test('an id no deck has shows the deck list and drops the id from the address', async ({ page }) => {
+		await openWith(page, GATVE_DECK, '#k3x9q2');
+		await expect(page.locator('article.deck-item')).toHaveCount(1);
+		expect(new URL(page.url()).hash).toBe('');
+		expect(new URL(page.url()).pathname).toMatch(/\/practice\/decks\.html$/);
+	});
+
 	test('all 14 cards are in, Rašymas and Sumaišyti chosen', async ({ page }) => {
 		await openWith(page, GATVE_DECK, '#g1');
 		await expect(page.getByRole('checkbox')).toHaveCount(14);
