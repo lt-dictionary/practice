@@ -31,6 +31,8 @@ export function buildScript(entry: string, dictionaryDir: string): string {
 		format: 'esm',
 		target: 'es2017',
 		minify: true,
+		jsx: 'automatic',
+		jsxImportSource: 'preact',
 		write: false,
 		logLevel: 'warning',
 		alias: { 'lt-sentence': resolve(dictionaryDir, 'sentence/index.ts') }
@@ -49,7 +51,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	const files = planPractice({
 		css: buildCss(join(PACKAGE_DIR, 'styles/site.css'), PACKAGE_DIR),
 		script: buildScript(join(PACKAGE_DIR, 'src/app/main.ts'), dictionaryArg),
-		deckScript: buildScript(join(PACKAGE_DIR, 'src/decks/main.ts'), dictionaryArg),
+		deckScript: buildScript(join(PACKAGE_DIR, 'src/decks/main.tsx'), dictionaryArg),
 		releases,
 		links: linksOf(releases, resolve(dictionaryArg)),
 		baseUrl: process.env.WEBSITE_BASE_URL || undefined

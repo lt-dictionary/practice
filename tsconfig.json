@@ -4,6 +4,8 @@
 		"target": "ES2022",
 		"module": "ESNext",
 		"moduleResolution": "bundler",
+		"jsx": "react-jsx",
+		"jsxImportSource": "preact",
 		"types": ["node"],
 		"noEmit": true
 	},
