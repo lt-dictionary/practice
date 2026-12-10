@@ -2,11 +2,13 @@ import { check, type Exercise } from 'lt-sentence';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { DECK_LABELS as L } from '../../labels';
+import { hintOf } from '../hints';
 import { sessions } from '../page';
 import { answer, finished, type Session } from '../session';
 import type { Card } from '../store';
 
-const exerciseOf = (card: Card) => ({ answer: [card.forms] }) as unknown as Exercise;
+/** A phrase card's answer has one slot per word, so that each word may be any of its forms. */
+const exerciseOf = (card: Card) => ({ answer: card.parts ? card.parts.map((part) => part.forms) : [card.forms] }) as unknown as Exercise;
 
 type Props = { card: Card; session: Session; onShow: (session: Session) => void };
 
@@ -15,11 +17,49 @@ export function SessionCard({ card, session, onShow }: Props) {
 	return (
 		<>
 			<h2 tabIndex={-1}>{`${L.remaining} ${session.queue.length} ${L.of} ${session.cards.length}`}</h2>
+			<CardHint card={card} />
+			{session.mode === 'write' ? <WriteCard card={card} session={session} onShow={onShow} /> : <Flashcard card={card} session={session} onShow={onShow} />}
+		</>
+	);
+}
+
+/** The base form and the hint; the number mark shows its numeral, and the label opens on demand. */
+function CardHint({ card }: { card: Card }) {
+	const [numeral, setNumeral] = useState(false);
+	const hint = hintOf(card);
+	if ('label' in hint)
+		return (
 			<p class="exercise">
 				<span lang="lt">{card.baseForm}</span>
-				{` — ${card.label}`}
+				{` — ${hint.label}`}
 			</p>
-			{session.mode === 'write' ? <WriteCard card={card} session={session} onShow={onShow} /> : <Flashcard card={card} session={session} onShow={onShow} />}
+		);
+	return (
+		<>
+			<p class="exercise">
+				<span lang="lt">{card.baseForm}</span>
+				{' — '}
+				<span lang="lt" class="hint">
+					{hint.text}
+				</span>
+				{hint.mark ? (
+					<>
+						{' '}
+						<button type="button" class="number-mark" aria-expanded={numeral} aria-controls="numeral" onClick={() => setNumeral(!numeral)}>
+							{hint.mark}
+						</button>
+					</>
+				) : null}
+			</p>
+			{hint.mark ? (
+				<p id="numeral" class="numeral" role="status" aria-live="polite">
+					{numeral ? <span lang="lt">{hint.numeral}</span> : null}
+				</p>
+			) : null}
+			<details class="form-name">
+				<summary>{L.formName}</summary>
+				<p>{card.label}</p>
+			</details>
 		</>
 	);
 }

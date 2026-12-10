@@ -85,7 +85,82 @@ export const DECK_LABELS = {
 	exportErrors: 'Eksportuoti klaidas į Anki',
 	sentences: 'Sakinių pratybos',
 	home: 'Pradžia',
-	dictionary: 'Žodynas'
+	dictionary: 'Žodynas',
+	formName: 'Formos pavadinimas'
+};
+
+/**
+ * The words a study card's hint asks for a form with, in place of case, number, tense and person
+ * names. One word per case and tense, so that a card always shows the same hint. The forms of
+ * nãmas and gãtvė are copied from the dictionary data; the numerals come from the removed SvelteKit
+ * app's number hint.
+ */
+export const HINT_WORDS = {
+	pronouns: {
+		firstSingular: 'aš',
+		secondSingular: 'tu',
+		thirdSingular: 'jis / ji',
+		firstPlural: 'mes',
+		secondPlural: 'jūs',
+		thirdPlural: 'jie / jos'
+	} as Record<string, string>,
+	tenses: {
+		present: 'dabar',
+		past: 'vakar',
+		pastFrequent: 'anksčiau dažnai',
+		future: 'rytoj',
+		conditional: 'mielai'
+	} as Record<string, string>,
+	please: 'prašau',
+	comparative: 'dar',
+	cases: {
+		nominative: 'čia yra',
+		genitive: 'be',
+		dative: 'dovana',
+		accusative: 'į',
+		instrumental: 'su',
+		locative: 'esu'
+	} as Record<string, string>,
+	vocative: 'labas,',
+	marks: { singular: '[1]', plural: '[2-9]' } as Record<string, string>,
+	/** The noun after an agreeing form's blank, by gender, number and case. */
+	nouns: {
+		masculine: {
+			singular: { nominative: 'nãmas', genitive: 'nãmo', dative: 'nãmui', accusative: 'nãmą', instrumental: 'namù', locative: 'namè', vocative: 'nãme' },
+			plural: { nominative: 'namaĩ', genitive: 'namų̃', dative: 'namáms', accusative: 'namùs', instrumental: 'namaĩs', locative: 'namuosè', vocative: 'namaĩ' }
+		},
+		feminine: {
+			singular: { nominative: 'gãtvė', genitive: 'gãtvės', dative: 'gãtvei', accusative: 'gãtvę', instrumental: 'gatvè', locative: 'gãtvėje', vocative: 'gãtve' },
+			plural: { nominative: 'gãtvės', genitive: 'gãtvių', dative: 'gãtvėms', accusative: 'gatvès', instrumental: 'gãtvėmis', locative: 'gãtvėse', vocative: 'gãtvės' }
+		}
+	} as Record<string, Record<string, Record<string, string>>>,
+	/** The numeral a number mark shows, by gender, number and case. */
+	numerals: {
+		masculine: {
+			singular: { nominative: 'víenas', genitive: 'víeno', dative: 'víenam', accusative: 'víeną', instrumental: 'víenu', locative: 'vienamè', vocative: 'víenas' },
+			plural: {
+				nominative: 'dù–devynì',
+				genitive: 'dviejų̃–devynių̃',
+				dative: 'dvíem–devyníems',
+				accusative: 'dù–devynìs',
+				instrumental: 'dvíem–devyniaĩs',
+				locative: 'dviejuosè–devyniuosè',
+				vocative: 'dù–devynì'
+			}
+		},
+		feminine: {
+			singular: { nominative: 'vienà', genitive: 'vienõs', dative: 'víenai', accusative: 'víeną', instrumental: 'vienà', locative: 'vienojè', vocative: 'vienà' },
+			plural: {
+				nominative: 'dvì–devýnios',
+				genitive: 'dviejų̃–devynių̃',
+				dative: 'dvíem–devynióms',
+				accusative: 'dvì–devýnias',
+				instrumental: 'dvíem–devyniomìs',
+				locative: 'dviejosè–devyniosè',
+				vocative: 'dvì–devýnios'
+			}
+		}
+	} as Record<string, Record<string, Record<string, string>>>
 };
 
 /** `kortelė`, `kortelės` or `kortelių`, as Lithuanian counts them: 1 kortelė, 2 kortelės, 10 kortelių, 21 kortelė. */

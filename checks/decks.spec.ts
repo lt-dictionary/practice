@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 
+import { hintText } from '../src/decks/hints';
+
 const KEY = 'practice-decks';
 const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -20,7 +22,18 @@ const FORMS: Record<string, string[]> = {
 	plural: ['gãtvės', 'gãtvių', 'gãtvėms', 'gatvès', 'gãtvėmis', 'gãtvėse', 'gãtvės']
 };
 
-type StoredCard = { key: string; entry: string; cell: string; baseForm: string; label: string; forms: string[]; addedAt: string; results: boolean[] };
+type StoredCard = {
+	key: string;
+	entry: string;
+	cell: string;
+	baseForm: string;
+	label: string;
+	forms: string[];
+	addedAt: string;
+	results: boolean[];
+	gender?: 'masculine' | 'feminine';
+	parts?: { entry: string; forms: string[] }[];
+};
 type StoredDeck = { id: string; name: string; updatedAt: string; cards: StoredCard[] };
 type Stored = { version: number; current: string | null; decks: StoredDeck[] };
 
@@ -46,6 +59,22 @@ const ABATIJA: StoredCard = {
 	forms: ['abatijà', 'abãtija'],
 	addedAt: '2026-12-01',
 	results: []
+};
+const PHRASE: StoredCard = {
+	key: 'noun/gatve#declension.plural.genitive+pronoun/tas+adjective/naujas',
+	entry: 'noun/gatve',
+	cell: 'declension.plural.genitive',
+	baseForm: 'tà naujà gãtvė',
+	label: 'Linksniavimas: Kilmininkas, Daugiskaita',
+	forms: ['tų̃ naujų̃ gãtvių'],
+	addedAt: '2026-12-01',
+	results: [],
+	gender: 'feminine',
+	parts: [
+		{ entry: 'pronoun/tas', forms: ['tų̃'] },
+		{ entry: 'adjective/naujas', forms: ['naujų̃'] },
+		{ entry: 'noun/gatve', forms: ['gãtvių'] }
+	]
 };
 
 const deck = (id: string, name: string, updatedAt: string, cards: StoredCard[]): StoredDeck => ({ id, name, updatedAt, cards });
@@ -75,7 +104,7 @@ async function start(page: Page, options: { leaveOut?: RegExp[]; mode?: string; 
 }
 
 const prompt = (page: Page) => page.locator('p.exercise').innerText();
-const formOf = (text: string) => ALL_GATVE.concat(ABATIJA).filter((card) => text === `${card.baseForm} — ${card.label}`)[0];
+const formOf = (text: string) => ALL_GATVE.concat(ABATIJA).filter((card) => text === `${card.baseForm} — ${hintText(card)}`)[0];
 
 async function write(page: Page, given: string): Promise<void> {
 	await page.getByRole('textbox', { name: 'Įrašykite formą' }).fill(given);
@@ -206,8 +235,8 @@ test.describe('the deck list', () => {
 			'#html:false',
 			'#deck:Lietuvių formos::Gatvė ir kt.',
 			'#tags column:3',
-			'gãtvė — Linksniavimas: Kilmininkas, Daugiskaita\tgãtvių\tnoun/gatve::declension.plural.genitive',
-			'gãtvė — Linksniavimas: Galininkas, Daugiskaita\tgatvès\tnoun/gatve::declension.plural.accusative',
+			'gãtvė — be ___ [2-9]\tgãtvių\tnoun/gatve::declension.plural.genitive',
+			'gãtvė — į ___ [2-9]\tgatvès\tnoun/gatve::declension.plural.accusative',
 			''
 		]);
 	});
@@ -266,11 +295,61 @@ test.describe('a session', () => {
 	test('in Rašymas, a form typed without stress marks is right, and a wrong letter is wrong with the right form shown', async ({ page }) => {
 		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
 		await start(page);
-		await expect(page.locator('p.exercise')).toHaveText('gãtvė — Linksniavimas: Kilmininkas, Daugiskaita');
+		await expect(page.locator('p.exercise')).toHaveText('gãtvė — be ___ [2-9]');
 		await write(page, 'gatviu');
 		await expect(page.locator('.result')).toHaveText('Neteisingai. Teisingas atsakymas: gãtvių');
 		await page.locator('button.next').click();
 		await write(page, 'gatvių');
+		await expect(page.locator('.result')).toHaveText('Teisingai!');
+	});
+
+	test('the number mark shows its numeral by keyboard, and the label opens on demand', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [{ ...GEN_PL, gender: 'feminine' }])]), '#g1');
+		await start(page);
+		await expect(page.locator('.numeral')).toHaveText('');
+		await expect(page.getByText('Linksniavimas: Kilmininkas, Daugiskaita')).toBeHidden();
+		const mark = page.getByRole('button', { name: '[2-9]' });
+		await mark.focus();
+		await page.keyboard.press('Enter');
+		await expect(mark).toHaveAttribute('aria-expanded', 'true');
+		await expect(page.locator('.numeral[role="status"]')).toHaveText('dviejų̃–devynių̃');
+		await page.getByText('Formos pavadinimas').click();
+		await expect(page.getByText('Linksniavimas: Kilmininkas, Daugiskaita')).toBeVisible();
+	});
+
+	test('a card without a gender shows both numerals', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [gatve('singular', 1)])]), '#g1');
+		await start(page);
+		await page.getByRole('button', { name: '[1]' }).click();
+		await expect(page.locator('.numeral')).toHaveText('víeno / vienõs');
+	});
+
+	test('a verb card in Kortelės shows the pronoun and the time word', async ({ page }) => {
+		const verb: StoredCard = {
+			key: 'verb/vaziuoti#conjugation.past.firstSingular',
+			entry: 'verb/vaziuoti',
+			cell: 'conjugation.past.firstSingular',
+			baseForm: 'važiúoti',
+			label: 'Asmenuotė: Būtasis kartinis laikas, aš',
+			forms: ['važiavaũ'],
+			addedAt: '2026-12-01',
+			results: []
+		};
+		await openWith(page, state('g1', [deck('g1', 'V', '2026-12-01', [verb])]), '#g1');
+		await start(page, { mode: 'Kortelės' });
+		await expect(page.locator('p.exercise')).toHaveText('važiúoti — aš vakar ___');
+		await page.getByRole('button', { name: 'Rodyti atsakymą' }).click();
+		await expect(page.locator('.result')).toHaveText('važiavaũ');
+	});
+
+	test('a phrase is right when each word is one of its forms, and wrong with one word wrong', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'J', '2026-12-01', [PHRASE])]), '#g1');
+		await start(page);
+		await expect(page.locator('p.exercise')).toHaveText('tà naujà gãtvė — be ___ [2-9]');
+		await write(page, 'tų naujos gatvių');
+		await expect(page.locator('.result')).toHaveText('Neteisingai. Teisingas atsakymas: tų̃ naujų̃ gãtvių');
+		await page.locator('button.next').click();
+		await write(page, 'tų naujų gatvių');
 		await expect(page.locator('.result')).toHaveText('Teisingai!');
 	});
 
@@ -322,7 +401,7 @@ test.describe('a session', () => {
 		const download = page.waitForEvent('download');
 		await page.getByRole('button', { name: 'Eksportuoti klaidas į Anki' }).click();
 		const lines = readFileSync((await (await download).path())!, 'utf8').split('\n').filter((line) => line && !line.startsWith('#'));
-		expect(lines).toEqual(['gãtvė — Linksniavimas: Galininkas, Daugiskaita\tgatvès\tnoun/gatve::declension.plural.accusative']);
+		expect(lines).toEqual(['gãtvė — į ___ [2-9]\tgatvès\tnoun/gatve::declension.plural.accusative']);
 	});
 
 	test('an unfinished session is offered again after reopening and resumes at its 7th card', async ({ page }) => {
@@ -386,9 +465,11 @@ for (const scheme of ['light', 'dark'] as const) {
 			expect(await violations(page)).toEqual([]);
 		});
 
-		test('on a checked card and on the summary', async ({ page }) => {
+		test('on a checked card with its numeral and label open, and on the summary', async ({ page }) => {
 			await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
 			await start(page);
+			await page.getByRole('button', { name: '[2-9]' }).click();
+			await page.getByText('Formos pavadinimas').click();
 			await write(page, 'x');
 			expect(await violations(page)).toEqual([]);
 			await page.locator('button.next').click();
