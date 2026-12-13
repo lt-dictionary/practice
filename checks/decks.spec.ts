@@ -143,6 +143,22 @@ test.describe('the deck list', () => {
 		await expect(page.getByRole('row').nth(1).getByRole('cell').nth(2)).toHaveText('abatijà, abãtija');
 	});
 
+	test('the remove and delete buttons show an icon before their text, hidden from screen readers', async ({ page }) => {
+		await openWith(page, state('a1', [deck('a1', 'Gatvė ir kt.', '2026-12-01', [GEN_PL])]));
+		const item = deckItem(page, 'Gatvė ir kt.');
+		await item.locator('summary').click();
+		const remove = item.getByRole('button', { name: 'Pašalinti: gãtvių (Linksniavimas: Kilmininkas, Daugiskaita)' });
+		await expect(remove.locator('svg.icon[aria-hidden="true"]')).toHaveCount(1);
+		await expect(remove).toHaveText('Pašalinti');
+		await item.getByRole('button', { name: 'Ištrinti' }).click();
+		const buttons = item.getByRole('button', { name: 'Ištrinti', exact: true });
+		await expect(buttons).toHaveCount(2);
+		for (const button of await buttons.all()) {
+			await expect(button.locator('svg.icon[aria-hidden="true"]')).toHaveCount(1);
+			await expect(button).toHaveText('Ištrinti');
+		}
+	});
+
 	test('removing a card from a deck that is not current keeps the others in order and the other decks unchanged', async ({ page }) => {
 		const before = state('b2', [deck('a1', 'Gatvė ir kt.', '2026-12-01', [GEN_PL, ACC_PL, ABATIJA]), deck('b2', 'Kita', '2026-12-05', [GEN_PL])]);
 		await openWith(page, before);

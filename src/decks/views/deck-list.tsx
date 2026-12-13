@@ -6,6 +6,7 @@ import { ankiFile, ankiFileName, saveFile } from '../anki';
 import { sessions } from '../page';
 import { createDeck, type Deck, deckDroppedByNew, type Decks, defaultDeckName, deleteDeck, randomId, removeCard, renameDeck, setCurrent } from '../store';
 import { Mark } from './card-text';
+import { Icon } from './icon';
 
 /** Applies a change to the stored decks, redraws the list and, when given, focuses the element with that id. */
 export type Act = (edit: (state: Decks) => Decks, focus?: string) => void;
@@ -106,6 +107,7 @@ function DeckItem({ deck, current, editing, setEditing, act, focus }: ItemProps)
 					</button>
 				) : null}
 				<button type="button" onClick={() => edit('delete', `delete-${deck.id}`)}>
+					<Icon name="remove" />
 					{L.delete}
 				</button>
 			</p>
@@ -131,6 +133,7 @@ function DeckItem({ deck, current, editing, setEditing, act, focus }: ItemProps)
 								act((s) => deleteDeck(s, deck.id));
 							}}
 						>
+							<Icon name="remove" />
 							{L.delete}
 						</button>{' '}
 						<button type="button" onClick={stopEditing}>
@@ -218,6 +221,7 @@ function CardList({ deck, act }: { deck: Deck; act: Act }) {
 											aria-label={`${L.remove}: ${card.forms.join(', ')} (${card.label})`}
 											onClick={() => act((s) => removeCard(s, deck.id, card.key, today()), focusAfter)}
 										>
+											<Icon name="remove" />
 											{L.remove}
 										</button>
 									</td>
