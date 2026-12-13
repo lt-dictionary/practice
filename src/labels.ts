@@ -87,12 +87,14 @@ export const DECK_LABELS = {
 	sentences: 'Sakinių pratybos',
 	home: 'Pradžia',
 	dictionary: 'Žodynas',
-	formName: 'Formos pavadinimas'
+	chooseWord: 'Pasirinkite žodį',
+	randomWord: 'Atsitiktinai'
 };
 
 /**
  * The words a study card's hint asks for a form with, in place of case, number, tense and person
- * names. One word per case and tense, so that a card always shows the same hint. The forms of
+ * names. Each tense and case has a set of words that call for it; the learner may choose among them
+ * during a session, and the first word is shown before any choice and in the Anki export. The forms of
  * nãmas and gãtvė are copied from the dictionary data; the numerals come from the removed SvelteKit
  * app's number hint.
  */
@@ -106,23 +108,25 @@ export const HINT_WORDS = {
 		thirdPlural: 'jie / jos'
 	} as Record<string, string>,
 	tenses: {
-		present: 'dabar',
-		past: 'vakar',
-		pastFrequent: 'anksčiau dažnai',
-		future: 'rytoj',
-		conditional: 'mielai'
-	} as Record<string, string>,
+		present: ['dabar', 'šiandien', 'kasdien', 'šiuo metu'],
+		past: ['vakar', 'užvakar', 'neseniai', 'praėjusią savaitę'],
+		pastFrequent: ['anksčiau dažnai', 'vaikystėje dažnai', 'seniau kasdien'],
+		future: ['rytoj', 'poryt', 'kitą savaitę', 'netrukus'],
+		conditional: ['mielai', 'galbūt', 'su malonumu']
+	} as Record<string, string[]>,
 	please: 'prašau',
 	comparative: 'dar',
+	/** Each word governs its case and reads naturally before the forms of both nãmas and gãtvė. */
 	cases: {
-		nominative: 'čia yra',
-		genitive: 'be',
-		dative: 'dovana',
-		accusative: 'į',
-		instrumental: 'su',
-		locative: 'esu'
-	} as Record<string, string>,
-	vocative: 'labas,',
+		nominative: ['čia yra', 'štai', 'tai'],
+		genitive: ['be', 'nėra', 'prie', 'iki'],
+		dative: ['dovana', 'dėkoju', 'padedu'],
+		accusative: ['į', 'matau', 'per'],
+		instrumental: ['su', 'kartu su', 'didžiuojuosi'],
+		locative: ['esu', 'gyvenu', 'dirbu']
+	} as Record<string, string[]>,
+	/** The hint adds the comma: `labas, ___!`. */
+	vocative: ['labas', 'ačiū', 'atsiprašau'],
 	marks: { singular: '[1]', plural: '[2-9]' } as Record<string, string>,
 	/** The noun after an agreeing form's blank, by gender, number and case. */
 	nouns: {

@@ -178,13 +178,64 @@ input:focus-visible {
 	font-size: 1.125rem;
 }
 
-.form-name {
-	margin: 0 0 1rem;
+/* The word of a hint's set reads as part of the phrase; its dotted line says it can be changed. */
+.exercise .hint-word {
+	padding: 0;
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: 0;
+	border-bottom: 2px dotted var(--link);
+	cursor: pointer;
+}
+
+.word-choices {
+	margin: -0.5rem 0 1rem;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--line);
+}
+
+.word-choices legend {
+	padding: 0 0.25rem;
 	color: var(--muted);
 }
 
-.form-name p {
-	margin: 0.25rem 0 0;
+.word-choices button {
+	margin: 0.25rem 0.5rem 0.25rem 0;
+}
+
+.word-choices button[aria-pressed='true'] {
+	font-weight: bold;
+}
+
+.form-label {
+	margin: -0.5rem 0 1rem;
+	color: var(--muted);
+}
+
+/* The answer field stands in the hint's blank; on a narrow screen it takes its own line. */
+.exercise input {
+	box-sizing: border-box;
+	max-width: 100%;
+	padding: 0.125rem 0.5rem;
+	font: inherit;
+	font-size: 1.125rem;
+	color: var(--text);
+	background: var(--background);
+	border: 1px solid var(--line);
+	border-radius: 0;
+}
+
+.exercise input::placeholder {
+	color: var(--muted);
+	opacity: 1;
+}
+
+/* On a phone the field takes a line of its own; a smaller size fits a label such as `Asmenavimas: aš, Būtasis kartinis` in 288 px. */
+@media (max-width: 30rem) {
+	.exercise input {
+		font-size: 1rem;
+	}
 }
 
 .answer-form label {
@@ -193,7 +244,7 @@ input:focus-visible {
 	margin-bottom: 0.25rem;
 }
 
-.answer-form input {
+.answer-form > input {
 	box-sizing: border-box;
 	width: 100%;
 	max-width: 24rem;

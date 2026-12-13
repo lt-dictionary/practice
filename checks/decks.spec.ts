@@ -103,7 +103,13 @@ async function start(page: Page, options: { leaveOut?: RegExp[]; mode?: string; 
 	await page.getByRole('button', { name: /^Pradėti/ }).click();
 }
 
-const prompt = (page: Page) => page.locator('p.exercise').innerText();
+/** The card's line as text, with `___` where the answer field stands in the hint's blank. */
+const prompt = (page: Page) =>
+	page.locator('p.exercise').evaluate((line) => {
+		const copy = line.cloneNode(true) as HTMLElement;
+		for (const field of copy.querySelectorAll('input')) field.replaceWith('___');
+		return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+	});
 const formOf = (text: string) => ALL_GATVE.concat(ABATIJA).filter((card) => text === `${card.baseForm} — ${hintText(card)}`)[0];
 
 async function write(page: Page, given: string): Promise<void> {
@@ -319,7 +325,7 @@ test.describe('a session', () => {
 	test('in Rašymas, a form typed without stress marks is right, and a wrong letter is wrong with the right form shown', async ({ page }) => {
 		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
 		await start(page);
-		await expect(page.locator('p.exercise')).toHaveText('gãtvė — be ___ [2-9]');
+		expect(await prompt(page)).toBe('gãtvė — be ___ [2-9]');
 		await write(page, 'gatviu');
 		await expect(page.locator('.result')).toHaveText('Neteisingai. Teisingas atsakymas: gãtvių');
 		await page.locator('button.next').click();
@@ -327,18 +333,50 @@ test.describe('a session', () => {
 		await expect(page.locator('.result')).toHaveText('Teisingai!');
 	});
 
-	test('the number mark shows its numeral by keyboard, and the label opens on demand', async ({ page }) => {
+	test('in Rašymas the answer field stands in the blank, with the label as its placeholder and description', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
+		await start(page);
+		const field = page.getByRole('textbox', { name: 'Įrašykite formą' });
+		await expect(page.locator('p.exercise .hint input')).toHaveCount(1);
+		await expect(field).toHaveAttribute('placeholder', 'Linksniavimas: Kilmininkas, Daugiskaita');
+		await expect(field).toHaveAccessibleDescription('Linksniavimas: Kilmininkas, Daugiskaita');
+		await expect(field).toBeFocused();
+		await expect(page.getByText('Formos pavadinimas')).toHaveCount(0);
+	});
+
+	test('in Kortelės the label is a line under the hint', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
+		await start(page, { mode: 'Kortelės' });
+		expect(await prompt(page)).toBe('gãtvė — be ___ [2-9]');
+		await expect(page.locator('p.form-label')).toHaveText('Linksniavimas: Kilmininkas, Daugiskaita');
+	});
+
+	test('a card without a hint shows its base form and the field with its label', async ({ page }) => {
+		const pronominal: StoredCard = {
+			key: 'adjective/naujas#pronominal.feminine.singular.genitive',
+			entry: 'adjective/naujas',
+			cell: 'pronominal.feminine.singular.genitive',
+			baseForm: 'naũjas',
+			label: 'Įvardžiuotinės formos: Kilmininkas, mot. vns.',
+			forms: ['naujõsios'],
+			addedAt: '2026-12-01',
+			results: []
+		};
+		await openWith(page, state('g1', [deck('g1', 'N', '2026-12-01', [pronominal])]), '#g1');
+		await start(page);
+		expect(await prompt(page)).toBe('naũjas — ___');
+		await expect(page.getByRole('textbox', { name: 'Įrašykite formą' })).toHaveAttribute('placeholder', 'Įvardžiuotinės formos: Kilmininkas, mot. vns.');
+	});
+
+	test('the number mark shows its numeral by keyboard', async ({ page }) => {
 		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [{ ...GEN_PL, gender: 'feminine' }])]), '#g1');
 		await start(page);
 		await expect(page.locator('.numeral')).toHaveText('');
-		await expect(page.getByText('Linksniavimas: Kilmininkas, Daugiskaita')).toBeHidden();
 		const mark = page.getByRole('button', { name: '[2-9]' });
 		await mark.focus();
 		await page.keyboard.press('Enter');
 		await expect(mark).toHaveAttribute('aria-expanded', 'true');
 		await expect(page.locator('.numeral[role="status"]')).toHaveText('dviejų̃–devynių̃');
-		await page.getByText('Formos pavadinimas').click();
-		await expect(page.getByText('Linksniavimas: Kilmininkas, Daugiskaita')).toBeVisible();
 	});
 
 	test('a card without a gender shows both numerals', async ({ page }) => {
@@ -361,7 +399,7 @@ test.describe('a session', () => {
 		};
 		await openWith(page, state('g1', [deck('g1', 'V', '2026-12-01', [verb])]), '#g1');
 		await start(page, { mode: 'Kortelės' });
-		await expect(page.locator('p.exercise')).toHaveText('važiúoti — aš vakar ___');
+		expect(await prompt(page)).toBe('važiúoti — aš vakar ___');
 		await page.getByRole('button', { name: 'Rodyti atsakymą' }).click();
 		await expect(page.locator('.result')).toHaveText('važiavaũ');
 	});
@@ -369,7 +407,7 @@ test.describe('a session', () => {
 	test('a phrase is right when each word is one of its forms, and wrong with one word wrong', async ({ page }) => {
 		await openWith(page, state('g1', [deck('g1', 'J', '2026-12-01', [PHRASE])]), '#g1');
 		await start(page);
-		await expect(page.locator('p.exercise')).toHaveText('tà naujà gãtvė — be ___ [2-9]');
+		expect(await prompt(page)).toBe('tà naujà gãtvė — be ___ [2-9]');
 		await write(page, 'tų naujos gatvių');
 		await expect(page.locator('.result')).toHaveText('Neteisingai. Teisingas atsakymas: tų̃ naujų̃ gãtvių');
 		await page.locator('button.next').click();
@@ -464,6 +502,99 @@ test.describe('a session', () => {
 	});
 });
 
+const pastOf = (person: string, form: string): StoredCard => ({
+	key: `verb/vaziuoti#conjugation.past.${person}`,
+	entry: 'verb/vaziuoti',
+	cell: `conjugation.past.${person}`,
+	baseForm: 'važiúoti',
+	label: `Asmenavimas: Būtasis kartinis, ${person}`,
+	forms: [form],
+	addedAt: '2026-12-01',
+	results: []
+});
+const PAST = [pastOf('firstSingular', 'važiavaũ'), pastOf('secondSingular', 'važiavaĩ')];
+
+/** Opens the word of the hint and chooses `word` from its set. */
+async function chooseWord(page: Page, shown: string, word: string): Promise<void> {
+	await page.getByRole('button', { name: shown, exact: true }).click();
+	await page.getByRole('group', { name: 'Pasirinkite žodį' }).getByRole('button', { name: word, exact: true }).click();
+}
+
+test.describe('the words of a hint', () => {
+	test('a past word chosen on one card is shown on the next past card', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'V', '2026-12-01', PAST)]), '#g1');
+		await start(page, { order: 'Kaip kaladėje' });
+		await chooseWord(page, 'vakar', 'neseniai');
+		expect(await prompt(page)).toBe('važiúoti — aš neseniai ___');
+		await expect(page.getByRole('button', { name: 'neseniai', exact: true })).toBeFocused();
+		await expect(page.getByRole('status').filter({ hasText: 'neseniai' })).toHaveCount(1);
+		await write(page, 'važiavau');
+		await page.locator('button.next').click();
+		expect(await prompt(page)).toBe('važiúoti — tu neseniai ___');
+	});
+
+	test('a genitive word leaves an instrumental card at su', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [gatve('singular', 1), gatve('singular', 4)])]), '#g1');
+		await start(page, { order: 'Kaip kaladėje' });
+		await chooseWord(page, 'be', 'nėra');
+		expect(await prompt(page)).toBe('gãtvė — nėra ___ [1]');
+		await write(page, 'gatvės');
+		await page.locator('button.next').click();
+		expect(await prompt(page)).toBe('gãtvė — su ___ [1]');
+	});
+
+	test('changing a word keeps what was typed', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
+		await start(page);
+		await page.getByRole('textbox', { name: 'Įrašykite formą' }).fill('gatv');
+		await chooseWord(page, 'be', 'nėra');
+		await expect(page.getByRole('textbox', { name: 'Įrašykite formą' })).toHaveValue('gatv');
+	});
+
+	test('a chosen word holds after closing the tab and resuming with Tęsti', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'V', '2026-12-01', PAST)]), '#g1');
+		await start(page, { order: 'Kaip kaladėje' });
+		await chooseWord(page, 'vakar', 'praėjusią savaitę');
+		await page.reload();
+		await page.getByRole('button', { name: 'Tęsti' }).click();
+		expect(await prompt(page)).toBe('važiúoti — aš praėjusią savaitę ___');
+	});
+
+	test('with Atsitiktinai each genitive card shows a word of the set', async ({ page }) => {
+		const genitives = [gatve('singular', 1), GEN_PL, { ...gatve('singular', 1), key: 'noun/gatve#declension.singular.genitive+x' }];
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', genitives)]), '#g1');
+		await start(page, { mode: 'Kortelės', order: 'Kaip kaladėje' });
+		await chooseWord(page, 'be', 'Atsitiktinai');
+		for (let i = 0; i < 3; i++) {
+			expect(await prompt(page)).toMatch(/^gãtvė — (be|nėra|prie|iki) ___ \[(1|2-9)\]$/);
+			await page.getByRole('button', { name: 'Rodyti atsakymą' }).click();
+			await page.getByRole('button', { name: 'Gerai' }).click();
+		}
+	});
+
+	test('by keyboard: Enter opens the words, the arrow keys move, Space chooses, Escape closes without a change', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
+		await start(page);
+		const word = page.locator('button.hint-word');
+		await word.focus();
+		await page.keyboard.press('Enter');
+		const group = page.getByRole('group', { name: 'Pasirinkite žodį' });
+		await expect(group.getByRole('button', { name: 'be', exact: true })).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('Escape');
+		await expect(group).toHaveCount(0);
+		await expect(word).toHaveText('be');
+		await expect(word).toBeFocused();
+		await page.keyboard.press('Enter');
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press(' ');
+		await expect(word).toHaveText('prie');
+		await expect(word).toBeFocused();
+		await expect(word).toHaveAttribute('aria-expanded', 'false');
+	});
+});
+
 test('without scripts the deck list says that decks need JavaScript', async ({ browser }) => {
 	const context = await browser.newContext({ javaScriptEnabled: false });
 	const page = await context.newPage();
@@ -489,11 +620,14 @@ for (const scheme of ['light', 'dark'] as const) {
 			expect(await violations(page)).toEqual([]);
 		});
 
-		test('on a checked card with its numeral and label open, and on the summary', async ({ page }) => {
+		test('on a checked card with its numeral and its word choices open, and on the summary', async ({ page }) => {
 			await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
 			await start(page);
 			await page.getByRole('button', { name: '[2-9]' }).click();
-			await page.getByText('Formos pavadinimas').click();
+			await page.getByRole('button', { name: 'be', exact: true }).click();
+			await expect(page.getByRole('group', { name: 'Pasirinkite žodį' })).toBeVisible();
+			expect(await violations(page)).toEqual([]);
+			await page.keyboard.press('Escape');
 			await write(page, 'x');
 			expect(await violations(page)).toEqual([]);
 			await page.locator('button.next').click();
@@ -503,14 +637,29 @@ for (const scheme of ['light', 'dark'] as const) {
 			expect(await violations(page)).toEqual([]);
 		});
 
-		test('on a revealed flashcard', async ({ page }) => {
+		test('on a flashcard with its word choices open, and revealed', async ({ page }) => {
 			await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [GEN_PL])]), '#g1');
 			await start(page, { mode: 'Kortelės' });
+			await page.getByRole('button', { name: 'be', exact: true }).click();
+			expect(await violations(page)).toEqual([]);
+			await page.keyboard.press('Escape');
 			await page.getByRole('button', { name: 'Rodyti atsakymą' }).click();
 			expect(await violations(page)).toEqual([]);
 		});
 	});
 }
+
+test('at a viewport 320 CSS pixels wide, a past card with praėjusią savaitę and its field does not make the page scroll sideways', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 568 });
+	await openWith(page, state('g1', [deck('g1', 'V', '2026-12-01', PAST)]), '#g1');
+	await start(page, { order: 'Kaip kaladėje' });
+	await chooseWord(page, 'vakar', 'praėjusią savaitę');
+	const field = page.getByRole('textbox', { name: 'Įrašykite formą' });
+	await expect(field).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+	const box = (await field.boundingBox())!;
+	expect(box.x + box.width).toBeLessThanOrEqual(320);
+});
 
 test('at a viewport 320 CSS pixels wide, an open card list scrolls in its own box and the page does not scroll sideways', async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 568 });

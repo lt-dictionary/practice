@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { answer, finished, rightFirstTime, type Session, sessionStore, startSession } from '../src/decks/session';
+import { answer, chooseWord, finished, rightFirstTime, type Session, sessionStore, startSession } from '../src/decks/session';
 
 const KEYS = ['A', 'B', 'C', 'D', 'E'];
 const inOrder = (chosen = KEYS) => startSession('d1', KEYS, chosen, 'write', 'deck', () => 0);
@@ -71,5 +71,29 @@ describe('an unfinished session in local storage', () => {
 		store.save(answer(inOrder(), true));
 		expect(store.load('d1', ['A', 'C', 'D', 'E'])).toBeNull();
 		expect(storage.items.size).toBe(0);
+	});
+});
+
+describe('the hint words chosen in a session', () => {
+	test('a choice holds for its set, and a second set keeps the first choice', () => {
+		const session = chooseWord(chooseWord(inOrder(), 'tenses.past', 'neseniai'), 'cases.genitive', '*');
+		expect(session.words).toEqual({ 'tenses.past': 'neseniai', 'cases.genitive': '*' });
+		expect(chooseWord(session, 'tenses.past', 'užvakar').words).toEqual({ 'tenses.past': 'užvakar', 'cases.genitive': '*' });
+	});
+
+	test('are kept with the session and resumed with it', () => {
+		const storage = memory();
+		const store = sessionStore(() => storage);
+		store.save(chooseWord(answer(inOrder(), true), 'tenses.past', 'neseniai'));
+		expect(store.load('d1', KEYS)?.words).toEqual({ 'tenses.past': 'neseniai' });
+	});
+
+	test('are absent from a session kept before words could be chosen, which still resumes', () => {
+		const storage = memory();
+		const store = sessionStore(() => storage);
+		store.save(answer(inOrder(), true));
+		const resumed = store.load('d1', KEYS);
+		expect(resumed?.queue[0]).toBe('B');
+		expect(resumed?.words).toBeUndefined();
 	});
 });

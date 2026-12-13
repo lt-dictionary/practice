@@ -12,9 +12,10 @@ export type Order = 'shuffled' | 'deck';
 /**
  * `cards`: the session's card keys in the order first shown. `queue`: the cards still to be answered
  * right, the next first. `deckCards`: the deck's card keys when the session started; a session over
- * a deck whose cards changed since is not resumed.
+ * a deck whose cards changed since is not resumed. `words`: the hint words chosen, by set
+ * (`tenses.past`: `neseniai`); a session kept before hint words could be chosen has none.
  */
-export type Session = { deck: string; mode: Mode; order: Order; cards: string[]; queue: string[]; attempts: Record<string, number>; deckCards: string[] };
+export type Session = { deck: string; mode: Mode; order: Order; cards: string[]; queue: string[]; attempts: Record<string, number>; deckCards: string[]; words?: Record<string, string> };
 
 /** A whole number from 0 to `below - 1` drawn from the browser's random source. */
 export function cryptoRandom(below: number): number {
@@ -47,6 +48,9 @@ export function answer(session: Session, right: boolean): Session {
 }
 
 export const finished = (session: Session) => session.queue.length === 0;
+
+/** The session with `word` chosen for the hint word set `set`, for every later card of that set. */
+export const chooseWord = (session: Session, set: string, word: string): Session => ({ ...session, words: { ...session.words, [set]: word } });
 
 /** Each card of a finished session: right on the first attempt or not. */
 export function rightFirstTime(session: Session): Record<string, boolean> {

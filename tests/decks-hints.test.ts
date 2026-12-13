@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { hintOf, hintText } from '../src/decks/hints';
+import { drawWords, hintOf, hintText, RANDOM, setOf, wordsOf } from '../src/decks/hints';
 import type { Card } from '../src/decks/store';
 
 const card = (entry: string, cell: string, extra: Partial<Card> = {}): Card => ({
@@ -30,7 +30,7 @@ describe('the hint of a verb form', () => {
 		['imperative.imperative.firstPlural', 'mes, prašau, ___!'],
 		['imperative.imperative.secondPlural', 'jūs, prašau, ___!']
 	])('važiúoti %s: %s', (cell, text) => {
-		expect(hintOf(card('verb/vaziuoti', cell))).toEqual({ text });
+		expect(hintText(card('verb/vaziuoti', cell))).toBe(text);
 	});
 });
 
@@ -113,5 +113,75 @@ describe('the hint of a phrase card', () => {
 			]
 		});
 		expect(hintText(phrase)).toBe('be ___ [2-9]');
+	});
+});
+
+describe('the word sets', () => {
+	test.each([
+		['tenses.present', ['dabar', 'šiandien', 'kasdien', 'šiuo metu']],
+		['tenses.past', ['vakar', 'užvakar', 'neseniai', 'praėjusią savaitę']],
+		['tenses.pastFrequent', ['anksčiau dažnai', 'vaikystėje dažnai', 'seniau kasdien']],
+		['tenses.future', ['rytoj', 'poryt', 'kitą savaitę', 'netrukus']],
+		['tenses.conditional', ['mielai', 'galbūt', 'su malonumu']],
+		['cases.nominative', ['čia yra', 'štai', 'tai']],
+		['cases.genitive', ['be', 'nėra', 'prie', 'iki']],
+		['cases.dative', ['dovana', 'dėkoju', 'padedu']],
+		['cases.accusative', ['į', 'matau', 'per']],
+		['cases.instrumental', ['su', 'kartu su', 'didžiuojuosi']],
+		['cases.locative', ['esu', 'gyvenu', 'dirbu']],
+		['vocative', ['labas', 'ačiū', 'atsiprašau']]
+	])('%s holds its words in order, the first shown before any choice', (set, words) => {
+		expect(wordsOf(set)).toEqual(words);
+	});
+});
+
+describe('a chosen word', () => {
+	const gatve = (cell: string) => card('noun/gatve', cell, { gender: 'feminine' });
+
+	test.each([
+		[card('verb/vaziuoti', 'conjugation.past.firstSingular'), { 'tenses.past': 'neseniai' }, 'aš neseniai ___'],
+		[card('verb/vaziuoti', 'conjugation.future.firstPlural'), { 'tenses.future': 'kitą savaitę' }, 'mes kitą savaitę ___'],
+		[gatve('declension.plural.genitive'), { 'cases.genitive': 'nėra' }, 'nėra ___ [2-9]'],
+		[gatve('declension.singular.locative'), { 'cases.locative': 'gyvenu' }, 'gyvenu ___ [1]'],
+		[gatve('declension.singular.vocative'), { vocative: 'ačiū' }, 'ačiū, ___! [1]'],
+		[card('adjective/naujas', 'comparative.feminine.singular.instrumental'), { 'cases.instrumental': 'kartu su' }, 'kartu su dar ___ gatvè [1]']
+	])('%#: replaces the first word of its set', (shown, words, text) => {
+		expect(hintText(shown, words)).toBe(text);
+	});
+
+	test('of one case leaves another case at its first word', () => {
+		expect(hintText(gatve('declension.singular.instrumental'), { 'cases.genitive': 'nėra' })).toBe('su ___ [1]');
+	});
+
+	test('that is not in its set reads as no choice', () => {
+		expect(hintText(gatve('declension.plural.genitive'), { 'cases.genitive': 'daug' })).toBe('be ___ [2-9]');
+	});
+
+	test('is the only part of the hint that is a set: the pronoun stays text', () => {
+		const hint = hintOf(card('verb/vaziuoti', 'conjugation.past.firstSingular'));
+		expect('segments' in hint && hint.segments).toEqual([{ text: 'aš ' }, { set: 'tenses.past', word: 'vakar' }, { text: ' ' }, { blank: true }]);
+	});
+
+	test('an imperative has no word to choose', () => {
+		expect(setOf(card('verb/vaziuoti', 'imperative.imperative.secondSingular'))).toBeUndefined();
+	});
+});
+
+describe('a word at random', () => {
+	const genitive = card('noun/gatve', 'declension.plural.genitive', { gender: 'feminine' });
+
+	test('draws a word of the card’s set', () => {
+		const words = drawWords(genitive, { 'cases.genitive': RANDOM }, (below) => below - 1);
+		expect(hintText(genitive, words)).toBe('iki ___ [2-9]');
+	});
+
+	test('leaves the other sets as they were chosen', () => {
+		const words = { 'cases.genitive': RANDOM, 'tenses.past': 'neseniai' };
+		expect(drawWords(genitive, words, () => 0)).toEqual({ 'cases.genitive': 'be', 'tenses.past': 'neseniai' });
+	});
+
+	test('draws nothing for a card of a set chosen otherwise', () => {
+		const words = { 'cases.genitive': 'nėra' };
+		expect(drawWords(genitive, words, () => 0)).toBe(words);
 	});
 });
