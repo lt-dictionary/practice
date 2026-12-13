@@ -56,6 +56,7 @@ export const DECK_LABELS = {
 	delete: 'Ištrinti',
 	export: 'Eksportuoti į Anki',
 	cardsHeading: 'Kortelės',
+	columns: { base: 'Žodis', label: 'Forma', forms: 'Atsakymas', mark: 'Žymė', actions: 'Veiksmai' },
 	updated: 'atnaujinta',
 	marks: { mastered: 'Išmokta', difficult: 'Sunki' },
 	back: 'Atgal į kaladžių sąrašą',

@@ -131,7 +131,16 @@ test.describe('the deck list', () => {
 		await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Veiksmažodžiai Dabartinė', 'Gatvė ir kt.']);
 		await expect(deckItem(page, 'Gatvė ir kt.').locator('.meta')).toHaveText('2 kortelės · atnaujinta 2026-12-01');
 		await deckItem(page, 'Gatvė ir kt.').locator('summary').click();
-		await expect(deckItem(page, 'Gatvė ir kt.').locator('.cards li').first()).toContainText('gãtvė — Linksniavimas: Kilmininkas, Daugiskaita: gãtvių');
+		const table = deckItem(page, 'Gatvė ir kt.').getByRole('table');
+		await expect(table.getByRole('columnheader')).toHaveText(['Žodis', 'Forma', 'Atsakymas', 'Žymė', 'Veiksmai']);
+		await expect(table.getByRole('row').nth(1).getByRole('cell')).toHaveText(['gãtvė', 'Linksniavimas: Kilmininkas, Daugiskaita', 'gãtvių', '', 'Pašalinti']);
+		await expect(deckItem(page, 'Gatvė ir kt.').getByRole('region', { name: 'Kortelės: Gatvė ir kt.' })).toBeVisible();
+	});
+
+	test('a card of several forms lists them in one cell, comma-separated', async ({ page }) => {
+		await openWith(page, state('a1', [deck('a1', 'Gatvė ir kt.', '2026-12-01', [ABATIJA])]));
+		await page.locator('summary').click();
+		await expect(page.getByRole('row').nth(1).getByRole('cell').nth(2)).toHaveText('abatijà, abãtija');
 	});
 
 	test('removing a card from a deck that is not current keeps the others in order and the other decks unchanged', async ({ page }) => {
@@ -210,10 +219,9 @@ test.describe('the deck list', () => {
 	test('mastered and difficult cards are marked in words', async ({ page }) => {
 		await openWith(page, state('g1', [deck('g1', 'G', '2026-12-01', [gatve('plural', 1, [true, true, true]), gatve('plural', 3, [false, true, false]), gatve('singular', 2, [true, true])])]));
 		await page.locator('summary').click();
-		const items = page.locator('.cards li');
-		await expect(items.nth(0).locator('.mark')).toHaveText('Išmokta');
-		await expect(items.nth(1).locator('.mark')).toHaveText('Sunki');
-		await expect(items.nth(2).locator('.mark')).toHaveCount(0);
+		const marks = page.getByRole('table').getByRole('row').locator('td:nth-child(4)');
+		await expect(marks).toHaveText(['Išmokta', 'Sunki', '']);
+		await expect(marks.nth(2).locator('.mark')).toHaveCount(0);
 	});
 
 	test('decks of a later version are left alone and said to be newer', async ({ page }) => {
@@ -423,7 +431,7 @@ test.describe('a session', () => {
 		await page.locator('button.next').click();
 		await page.goto('decks.html');
 		await page.locator('summary').click();
-		await page.locator('.cards .remove').first().click();
+		await page.getByRole('button', { name: /^Pašalinti: / }).first().click();
 		await page.goto('decks.html#g1');
 		await expect(page.getByRole('button', { name: 'Tęsti' })).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Pradėti' })).toBeVisible();
@@ -487,6 +495,20 @@ for (const scheme of ['light', 'dark'] as const) {
 		});
 	});
 }
+
+test('at a viewport 320 CSS pixels wide, an open card list scrolls in its own box and the page does not scroll sideways', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 568 });
+	await openWith(page, GATVE_DECK);
+	await page.locator('summary').click();
+	const box = page.getByRole('region', { name: /^Kortelės: / });
+	await expect(box).toBeVisible();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+	const last = page.getByRole('button', { name: /^Pašalinti: / }).last();
+	await last.scrollIntoViewIfNeeded();
+	await expect(last).toBeInViewport();
+	await box.focus();
+	await expect(box).toBeFocused();
+});
 
 test('where the browser blocks local storage, the deck list says decks cannot be kept here', async ({ page }) => {
 	await page.addInitScript(() =>

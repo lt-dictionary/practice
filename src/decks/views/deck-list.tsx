@@ -5,7 +5,7 @@ import { cardCount, confirmDelete, DECK_LABELS as L, willDelete } from '../../la
 import { ankiFile, ankiFileName, saveFile } from '../anki';
 import { sessions } from '../page';
 import { createDeck, type Deck, deckDroppedByNew, type Decks, defaultDeckName, deleteDeck, randomId, removeCard, renameDeck, setCurrent } from '../store';
-import { CardText, Mark } from './card-text';
+import { Mark } from './card-text';
 
 /** Applies a change to the stored decks, redraws the list and, when given, focuses the element with that id. */
 export type Act = (edit: (state: Decks) => Decks, focus?: string) => void;
@@ -168,32 +168,65 @@ function RenameForm({ deck, onSave, onCancel }: { deck: Deck; onSave: (name: str
 /**
  * The deck's cards under a `<details>` rendered without an `open` prop: Preact then leaves the
  * element's open state to the browser, so a list the learner opened stays open across changes.
+ * The table scrolls inside its own box, which can take focus so that a keyboard can scroll it.
  */
 function CardList({ deck, act }: { deck: Deck; act: Act }) {
 	const removeId = (index: number) => `remove-${deck.id}-${index}`;
+	const C = L.columns;
 	return (
 		<details>
 			<summary>{`${L.cardsHeading} (${deck.cards.length})`}</summary>
-			<ul class="cards">
-				{deck.cards.map((card, index) => {
-					// The focus goes to the card that takes the removed one's place, or to the one before it.
-					const focusAfter = index + 1 < deck.cards.length ? removeId(index) : index > 0 ? removeId(index - 1) : `deck-${deck.id}`;
-					return (
-						<li key={card.key}>
-							<CardText card={card} /> <Mark card={card} />{' '}
-							<button
-								type="button"
-								id={removeId(index)}
-								class="remove"
-								aria-label={`${L.remove}: ${card.forms.join(', ')} (${card.label})`}
-								onClick={() => act((s) => removeCard(s, deck.id, card.key, today()), focusAfter)}
-							>
-								{L.remove}
-							</button>
-						</li>
-					);
-				})}
-			</ul>
+			<div class="table-scroll" role="region" tabindex={0} aria-label={`${L.cardsHeading}: ${deck.name}`}>
+				<table class="cards">
+					<thead>
+						<tr>
+							<th scope="col">{C.base}</th>
+							<th scope="col">{C.label}</th>
+							<th scope="col">{C.forms}</th>
+							<th scope="col">{C.mark}</th>
+							<th scope="col">
+								<span class="visually-hidden">{C.actions}</span>
+							</th>
+						</tr>
+					</thead>
+					<tbody>
+						{deck.cards.map((card, index) => {
+							// The focus goes to the card that takes the removed one's place, or to the one before it.
+							const focusAfter = index + 1 < deck.cards.length ? removeId(index) : index > 0 ? removeId(index - 1) : `deck-${deck.id}`;
+							return (
+								<tr key={card.key}>
+									<td lang="lt" class="base">
+										{card.baseForm}
+									</td>
+									<td>{card.label}</td>
+									<td lang="lt" class="forms">
+										{card.forms.map((form, i) => (
+											<span key={i}>
+												{i ? ', ' : ''}
+												<span class="form">{form}</span>
+											</span>
+										))}
+									</td>
+									<td>
+										<Mark card={card} />
+									</td>
+									<td>
+										<button
+											type="button"
+											id={removeId(index)}
+											class="remove"
+											aria-label={`${L.remove}: ${card.forms.join(', ')} (${card.label})`}
+											onClick={() => act((s) => removeCard(s, deck.id, card.key, today()), focusAfter)}
+										>
+											{L.remove}
+										</button>
+									</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</div>
 		</details>
 	);
 }

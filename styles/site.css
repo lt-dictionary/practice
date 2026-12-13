@@ -275,19 +275,63 @@ a.button {
 	color: var(--difficult);
 }
 
-.cards,
 .summary {
 	padding-left: 1.25rem;
 }
 
-.cards li,
 .summary li {
 	margin: 0.25rem 0;
+}
+
+/* A table wider than the screen scrolls in this box, never the page. Relative, so that a
+   visually hidden header inside is placed in the box and does not widen the page. */
+.table-scroll {
+	position: relative;
+	max-width: 100%;
+	overflow-x: auto;
+	margin: 0.5rem 0;
+}
+
+.cards {
+	border-collapse: collapse;
+}
+
+.cards th,
+.cards td {
+	padding: 0.25rem 0.5rem;
+	text-align: left;
+	vertical-align: top;
+	border-bottom: 1px solid var(--line);
+}
+
+.cards thead th {
+	font-size: 0.875rem;
+	color: var(--muted);
+}
+
+.cards tbody tr:nth-child(even) {
+	background: var(--band);
+}
+
+/* A form never breaks inside itself; a cell of several forms breaks only between them. */
+.cards .form,
+.cards .mark,
+.cards .remove {
+	white-space: nowrap;
 }
 
 .cards .remove {
 	padding: 0.125rem 0.5rem;
 	font-size: 0.875rem;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 .base,
