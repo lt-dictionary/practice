@@ -51,6 +51,26 @@ test.describe('the setup form', () => {
 		await page.getByRole('button', { name: 'Pradėti' }).click();
 		await expect(page.getByRole('alert')).toHaveText('Pasirinkite bent vieną pratimo tipą.');
 	});
+
+	const checkedOf = (page: Page, name: string) => page.locator(`input[name="${name}"]`).evaluateAll((boxes) => boxes.map((box) => (box as HTMLInputElement).checked));
+
+	test('a Shift-click unchecks every verb from eĩti to važiúoti', async ({ page }) => {
+		await page.goto('./');
+		const verbs = page.locator('input[name="veiksmazodis"]');
+		await verbs.nth(0).click();
+		await verbs.nth(2).click({ modifiers: ['Shift'] });
+		expect(await checkedOf(page, 'veiksmazodis')).toEqual([false, false, false]);
+		await page.getByRole('button', { name: 'Pradėti' }).click();
+		await expect(page.getByRole('alert')).toHaveText('Pasirinkite bent vieną veiksmažodį.');
+	});
+
+	test('a Shift-click among the verbs does not reach the exercise types', async ({ page }) => {
+		await page.goto('./');
+		await page.locator('input[name="tipas"]').nth(1).click();
+		await page.locator('input[name="veiksmazodis"]').nth(2).click({ modifiers: ['Shift'] });
+		expect(await checkedOf(page, 'veiksmazodis')).toEqual([true, true, false]);
+		expect(await checkedOf(page, 'tipas')).toEqual([true, false]);
+	});
 });
 
 test.describe('a session', () => {

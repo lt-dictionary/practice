@@ -319,6 +319,65 @@ test.describe('setting up a session', () => {
 		}
 		expect(seen.map((text) => formOf(text).forms[0])).toEqual(['gãtvė', 'gãtvės', 'gãtvei']);
 	});
+
+	const FIVE = state('g1', [deck('g1', 'G', '2026-12-01', [0, 1, 2, 3, 4].map((i) => gatve('singular', i)))]);
+	/** Which of the setup's boxes are checked, in order: gãtvė, gãtvės, gãtvei, gãtvę, gatvè. */
+	const checked = (page: Page) => page.getByRole('checkbox').evaluateAll((boxes) => boxes.map((box) => (box as HTMLInputElement).checked));
+
+	test('a Shift-click leaves out the run from the last box changed, and starting shows the cards left in', async ({ page }) => {
+		await openWith(page, FIVE, '#g1');
+		const boxes = page.getByRole('checkbox');
+		await boxes.nth(1).click();
+		await boxes.nth(4).click({ modifiers: ['Shift'] });
+		expect(await checked(page)).toEqual([true, false, false, false, false]);
+		await start(page, { mode: 'Kortelės' });
+		await expect(page.locator('.decks h2')).toHaveText('Liko atsakyti: 1 iš 1');
+	});
+
+	test('a Shift-click upwards takes a run back in and leaves the rest as it was', async ({ page }) => {
+		await openWith(page, FIVE, '#g1');
+		const boxes = page.getByRole('checkbox');
+		await boxes.nth(1).click();
+		await boxes.nth(4).click({ modifiers: ['Shift'] });
+		await boxes.nth(2).click();
+		await boxes.nth(1).click({ modifiers: ['Shift'] });
+		expect(await checked(page)).toEqual([true, true, true, false, false]);
+	});
+
+	test('Shift+Space acts as a Shift-click', async ({ page }) => {
+		await openWith(page, FIVE, '#g1');
+		const boxes = page.getByRole('checkbox');
+		await boxes.nth(4).focus();
+		await page.keyboard.press('Space');
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Shift+Tab');
+		await expect(boxes.nth(2)).toBeFocused();
+		await page.keyboard.press('Shift+Space');
+		expect(await checked(page)).toEqual([true, true, false, false, false]);
+	});
+
+	test('a first Shift-click changes its own box only', async ({ page }) => {
+		await openWith(page, FIVE, '#g1');
+		await page.getByRole('checkbox').nth(3).click({ modifiers: ['Shift'] });
+		expect(await checked(page)).toEqual([true, true, true, false, true]);
+	});
+
+	test('a Shift-click on a label selects no text', async ({ page }) => {
+		await openWith(page, FIVE, '#g1');
+		await page.locator('label.card-choice').nth(0).click();
+		await page.locator('label.card-choice').nth(3).click({ modifiers: ['Shift'] });
+		expect(await page.evaluate(() => String(getSelection()))).toBe('');
+		expect(await checked(page)).toEqual([false, false, false, false, true]);
+	});
+
+	test('each mode and order shows an icon hidden from screen readers, and the radio is named by its text', async ({ page }) => {
+		await openWith(page, FIVE, '#g1');
+		for (const name of ['Rašymas', 'Kortelės', 'Sumaišyti', 'Kaip kaladėje']) {
+			const label = page.locator('.settings label').filter({ has: page.getByRole('radio', { name, exact: true }) });
+			await expect(label.locator('svg.icon[aria-hidden="true"]')).toHaveCount(1);
+		}
+		await expect(page.getByRole('group', { name: 'Režimas' }).getByRole('radio').first()).toHaveAccessibleName('Rašymas');
+	});
 });
 
 test.describe('a session', () => {

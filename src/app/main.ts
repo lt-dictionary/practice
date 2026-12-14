@@ -6,6 +6,7 @@
 import { check, type Exercise, type ExerciseTypeId, exerciseText, parseSessionId, type Session, sessionExercise, sessionId, type SessionVerb, type Token } from 'lt-sentence';
 
 import { LABELS } from '../labels';
+import { rangeSelect } from '../range-select';
 import { answerTokens, formsOf, type ReleaseIndex, type SentenceFile } from './data';
 import { type Progress, progressStore, today } from './progress';
 
@@ -15,6 +16,12 @@ const store = progressStore(() => window.localStorage);
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const form = byId<HTMLFormElement>('nustatymai');
+for (const name of ['tipas', 'veiksmazodis']) {
+	const boxes = () => Array.from(form.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`));
+	const first = boxes()[0];
+	const list = first ? first.closest('fieldset') : null;
+	if (list) rangeSelect(list, boxes);
+}
 const formError = byId<HTMLParagraphElement>('nustatymu-klaida');
 const message = byId<HTMLParagraphElement>('pranesimas');
 const section = byId<HTMLElement>('pratybos');

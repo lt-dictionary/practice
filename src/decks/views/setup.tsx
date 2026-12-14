@@ -1,18 +1,21 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { DECK_LABELS as L } from '../../labels';
+import { rangeSelect } from '../../range-select';
 import { sessions } from '../page';
 import { cryptoRandom, type Mode, type Order, type Session, startSession } from '../session';
 import type { Deck } from '../store';
 import { BackLink, CardText, Mark } from './card-text';
+import { Icon, type IconName } from './icon';
 
-function Radios<T extends string>({ name, legend, options, chosen, onChoose }: { name: string; legend: string; options: Record<T, string>; chosen: T; onChoose: (value: T) => void }) {
+function Radios<T extends string>({ name, legend, options, icons, chosen, onChoose }: { name: string; legend: string; options: Record<T, string>; icons?: Record<T, IconName>; chosen: T; onChoose: (value: T) => void }) {
 	return (
 		<fieldset>
 			<legend>{legend}</legend>
 			{(Object.keys(options) as T[]).map((value) => (
 				<label key={value}>
-					<input type="radio" name={name} value={value} checked={value === chosen} onChange={() => onChoose(value)} /> {options[value]}
+					<input type="radio" name={name} value={value} checked={value === chosen} onChange={() => onChoose(value)} /> {icons ? <Icon name={icons[value]} /> : null}
+					{options[value]}
 				</label>
 			))}
 		</fieldset>
@@ -29,6 +32,11 @@ export function Setup({ deck, onShow }: { deck: Deck; onShow: (session: Session)
 	const [error, setError] = useState('');
 	const heading = useRef<HTMLHeadingElement>(null);
 	useLayoutEffect(() => heading.current?.focus(), []);
+	const cardList = useRef<HTMLFieldSetElement>(null);
+	useEffect(() => {
+		const list = cardList.current;
+		if (list) rangeSelect(list, () => Array.from(list.querySelectorAll<HTMLInputElement>('input[name="card"]')));
+	}, []);
 	const toggle = (key: string, checked: boolean) => setLeftOut((left) => (checked ? left.filter((k) => k !== key) : left.concat(key)));
 	return (
 		<>
@@ -55,7 +63,7 @@ export function Setup({ deck, onShow }: { deck: Deck; onShow: (session: Session)
 					onShow(startSession(deck.id, keys, chosen, mode, order, cryptoRandom));
 				}}
 			>
-				<fieldset>
+				<fieldset ref={cardList}>
 					<legend>{L.cardsHeading}</legend>
 					{deck.cards.map((card) => (
 						<label key={card.key} class="card-choice">
@@ -64,8 +72,8 @@ export function Setup({ deck, onShow }: { deck: Deck; onShow: (session: Session)
 						</label>
 					))}
 				</fieldset>
-				<Radios name="mode" legend={L.mode} options={L.modes} chosen={mode} onChoose={setMode} />
-				<Radios name="order" legend={L.order} options={L.orders} chosen={order} onChoose={setOrder} />
+				<Radios name="mode" legend={L.mode} options={L.modes} icons={{ write: 'write', flashcards: 'flashcards' }} chosen={mode} onChoose={setMode} />
+				<Radios name="order" legend={L.order} options={L.orders} icons={{ shuffled: 'shuffled', deck: 'deck' }} chosen={order} onChoose={setOrder} />
 				<p class="error" role="alert">
 					{error}
 				</p>
