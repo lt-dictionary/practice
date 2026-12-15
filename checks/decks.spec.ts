@@ -76,6 +76,19 @@ const PHRASE: StoredCard = {
 		{ entry: 'noun/gatve', forms: ['gãtvių'] }
 	]
 };
+/** The card of practice/checks/deck-examples.json with a pronoun and two adjectives. */
+const LONG_PHRASE: StoredCard = {
+	...PHRASE,
+	key: 'noun/gatve#declension.plural.genitive+pronoun/tas+adjective/naujas+adjective/platus',
+	baseForm: 'tà naujà platì gãtvė',
+	forms: ['tų̃ naujų̃ plačių̃ gãtvių'],
+	parts: [
+		{ entry: 'pronoun/tas', forms: ['tų̃'] },
+		{ entry: 'adjective/naujas', forms: ['naujų̃'] },
+		{ entry: 'adjective/platus', forms: ['plačių̃'] },
+		{ entry: 'noun/gatve', forms: ['gãtvių'] }
+	]
+};
 
 const deck = (id: string, name: string, updatedAt: string, cards: StoredCard[]): StoredDeck => ({ id, name, updatedAt, cards });
 const state = (current: string, decks: StoredDeck[]): Stored => ({ version: 1, current, decks });
@@ -471,6 +484,14 @@ test.describe('a session', () => {
 		await expect(page.locator('.result')).toHaveText('Neteisingai. Teisingas atsakymas: tų̃ naujų̃ gãtvių');
 		await page.locator('button.next').click();
 		await write(page, 'tų naujų gatvių');
+		await expect(page.locator('.result')).toHaveText('Teisingai!');
+	});
+
+	test('a phrase of a pronoun and two adjectives is checked word by word', async ({ page }) => {
+		await openWith(page, state('g1', [deck('g1', 'J', '2026-12-01', [LONG_PHRASE])]), '#g1');
+		await start(page);
+		expect(await prompt(page)).toBe('tà naujà platì gãtvė — be ___ [2-9]');
+		await write(page, 'tų naujų plačių gatvių');
 		await expect(page.locator('.result')).toHaveText('Teisingai!');
 	});
 
