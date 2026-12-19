@@ -52,6 +52,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 		css: buildCss(join(PACKAGE_DIR, 'styles/site.css'), PACKAGE_DIR),
 		script: buildScript(join(PACKAGE_DIR, 'src/app/main.ts'), dictionaryArg),
 		deckScript: buildScript(join(PACKAGE_DIR, 'src/decks/main.tsx'), dictionaryArg),
+		deckPageScript: buildScript(join(PACKAGE_DIR, 'src/decks/deck-page.tsx'), dictionaryArg),
 		releases,
 		links: linksOf(releases, resolve(dictionaryArg)),
 		baseUrl: process.env.WEBSITE_BASE_URL || undefined

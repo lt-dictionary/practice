@@ -20,7 +20,7 @@ function releaseFolder(withSecond: boolean): string {
 
 const plan = (releasesDir: string, baseUrl?: string) => {
 	const releases = readReleases(releasesDir);
-	return planPractice({ css: 'body{}', script: 'export{}', deckScript: 'export{}', releases, links: linksOf(releases, realDictionary()), baseUrl });
+	return planPractice({ css: 'body{}', script: 'export{}', deckScript: 'export{}', deckPageScript: 'export{deck}', releases, links: linksOf(releases, realDictionary()), baseUrl });
 };
 
 describe('every listed release is published unchanged', () => {
@@ -112,5 +112,22 @@ describe('the deck list page', () => {
 
 	test('the form page links to it', () => {
 		expect(files.get('index.html')).toContain('<a href="decks.html">Kaladės</a>');
+	});
+});
+
+describe('the deck page', () => {
+	const files = plan(releaseFolder(false), 'https://lt-dictionary.github.io/practice/');
+	const html = files.get('deck.html')!;
+
+	test('is built with its own script, and without scripts says that decks need JavaScript', () => {
+		expect(html).toContain('<script type="module" src="deck.js"></script>');
+		expect(files.get('deck.js')).toBe('export{deck}');
+		expect(html).toContain('<p id="no-script">Kaladėms reikia JavaScript.</p>');
+		expect(html).toContain('<p id="message" class="message" role="status" aria-live="polite"></p>');
+		expect(html).toContain('<a href="decks.html">Visos kaladės</a>');
+	});
+
+	test('is not listed in the sitemap', () => {
+		expect(files.get('sitemap.xml')).not.toContain('deck.html');
 	});
 });

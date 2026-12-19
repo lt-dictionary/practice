@@ -1,0 +1,89 @@
+{
+	"version": 1,
+	"entries": [
+		{
+			"f": "aš",
+			"p": "pronoun",
+			"u": "pronoun/as.html",
+			"k": [
+				"aš",
+				"as"
+			]
+		},
+		{
+			"f": "báltas",
+			"p": "adjective",
+			"u": "adjective/baltas.html",
+			"k": [
+				"baltas"
+			]
+		},
+		{
+			"f": "brangùs",
+			"p": "adjective",
+			"u": "adjective/brangus.html",
+			"k": [
+				"brangus"
+			]
+		},
+		{
+			"f": "gãtvė",
+			"p": "noun",
+			"u": "noun/gatve.html",
+			"k": [
+				"gatvė",
+				"gatve"
+			]
+		},
+		{
+			"f": "nãmas",
+			"p": "noun",
+			"u": "noun/namas.html",
+			"k": [
+				"namas"
+			]
+		},
+		{
+			"f": "naũjas",
+			"p": "adjective",
+			"u": "adjective/naujas.html",
+			"k": [
+				"naujas"
+			]
+		},
+		{
+			"f": "platùs",
+			"p": "adjective",
+			"u": "adjective/platus.html",
+			"k": [
+				"platus"
+			]
+		},
+		{
+			"f": "šìs",
+			"p": "pronoun",
+			"u": "pronoun/sis.html",
+			"k": [
+				"šis",
+				"sis"
+			]
+		},
+		{
+			"f": "tàs",
+			"p": "pronoun",
+			"u": "pronoun/tas.html",
+			"k": [
+				"tas"
+			]
+		},
+		{
+			"f": "áiškintas",
+			"p": "participle",
+			"u": "participle/aiskintas.html",
+			"k": [
+				"aiškintas",
+				"aiskintas"
+			]
+		}
+	]
+}

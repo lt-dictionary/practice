@@ -14,8 +14,11 @@ export const DEFAULT_COUNT = 10;
 /** The deck list page and its script; the dictionary website's entry pages link to the page. */
 export const DECKS_PAGE = 'decks.html';
 export const DECKS_SCRIPT = 'decks.js';
+/** One deck's page, with its own script so that its word search stays out of the deck list's budget. */
+export const DECK_PAGE = 'deck.html';
+export const DECK_SCRIPT = 'deck.js';
 
-export type PracticeOptions = { css: string; script: string; deckScript: string; releases: Release[]; links: Record<string, string>; baseUrl?: string };
+export type PracticeOptions = { css: string; script: string; deckScript: string; deckPageScript: string; releases: Release[]; links: Record<string, string>; baseUrl?: string };
 
 const json = (value: unknown) => `${JSON.stringify(value, null, '\t')}\n`;
 
@@ -78,12 +81,28 @@ function decksPage(baseUrl?: string): string {
 	});
 }
 
+/** One deck's cards, by the deck id in the address's fragment; built empty like the deck list. */
+function deckPage(baseUrl?: string): string {
+	return page({
+		path: DECK_PAGE,
+		title: `${DECK_LABELS.deck} – lt-dictionary`,
+		description: DECK_LABELS.description,
+		baseUrl,
+		head: `<script type="module" src="${DECK_SCRIPT}"></script>\n`,
+		main: `<h1 id="content" tabindex="-1">${DECK_LABELS.deck}</h1>
+<p id="no-script">${escape(DECK_LABELS.noScript)}</p>
+<p id="message" class="message" role="status" aria-live="polite"></p>
+<section id="decks" class="decks" hidden></section>
+<p class="links"><a href="${DECKS_PAGE}">${escape(DECK_LABELS.allDecks)}</a> · <a href="${PORTAL_PATH}">${escape(DECK_LABELS.home)}</a> · <a href="${DICTIONARY_PATH}">${escape(DECK_LABELS.dictionary)}</a></p>`
+	});
+}
+
 function sitemap(baseUrl: string): string {
 	return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>${escape(absolute(baseUrl, ''))}</loc></url>\n</urlset>\n`;
 }
 
 /** Every file of the practice app, path to content. */
-export function planPractice({ css, script, deckScript, releases, links, baseUrl }: PracticeOptions): Map<string, string> {
+export function planPractice({ css, script, deckScript, deckPageScript, releases, links, baseUrl }: PracticeOptions): Map<string, string> {
 	const newest = releases[releases.length - 1];
 	const files = new Map<string, string>();
 	files.set('index.html', indexPage(newest, baseUrl));
@@ -91,6 +110,8 @@ export function planPractice({ css, script, deckScript, releases, links, baseUrl
 	files.set('pratybos.js', script);
 	files.set(DECKS_PAGE, decksPage(baseUrl));
 	files.set(DECKS_SCRIPT, deckScript);
+	files.set(DECK_PAGE, deckPage(baseUrl));
+	files.set(DECK_SCRIPT, deckPageScript);
 	for (const release of releases) {
 		files.set(`data/${release.name}/index.json`, json(indexOf(release)));
 		for (const verb of release.verbs) files.set(`data/${release.name}/verb/${verb.slug}.json`, verb.text);
